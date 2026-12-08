@@ -295,3 +295,54 @@ main { padding-top:var(--space-8); padding-bottom:48px; }
 .lesson-activity { margin:var(--space-6) 0; padding:var(--space-4) 0; border-bottom:1px solid var(--line); }
 .error-page { max-width:680px; padding:48px 0; }
 @media(max-width:720px) { .chart-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* Reference proportions: compact navigation, broad left headline, lower working cards. */
+.site-nav { min-height:72px; padding-top:16px; padding-bottom:16px; gap:32px; }
+.site-nav .brand { font-size:1.8rem; }
+main { padding-top:32px; }
+main:has(.landing) { padding-top:32px; }
+.landing { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:32px 48px; align-items:start; padding-top:0; }
+.landing-copy { padding:32px 0 0; }
+.landing .section-label { margin-bottom:16px; font-size:.72rem; }
+.landing-hero { max-width:20ch; font-size:clamp(2.5rem,4vw,3.5rem); line-height:1.05; font-weight:500; margin-bottom:20px; }
+.lh-quiet { font-weight:500; }
+.lh-loud { margin-top:0; font-size:1.1em; }
+.lh-sub { max-width:39ch; font-size:.95rem; line-height:1.6; margin-bottom:24px; }
+.landing-actions { display:flex; align-items:center; gap:24px; flex-wrap:wrap; }
+.landing-signature { margin:40px 0 0; font-family:var(--hand); font-size:1.6rem; color:var(--muted); }
+.landing-form { padding-top:96px; }
+.signup-card { padding:24px; border-radius:16px; }
+.su-rail { margin:16px 0; gap:12px; }
+.landing-facts { grid-template-columns:1.25fr 1fr .85fr; gap:16px; margin:0; padding:0; border:0; align-items:start; }
+.landing-facts li { padding:20px; background:var(--panel); border:1px solid var(--line); border-radius:16px; font-size:.85rem; line-height:1.5; }
+.landing-facts li:nth-child(2) { margin-top:24px; }
+.landing-facts li:last-child { margin-top:48px; background:none; border-color:transparent; padding-right:0; }
+.landing-facts b { margin-bottom:8px; font-size:1rem; }
+.dashboard-head { margin-bottom:32px; gap:32px; }
+.dashboard-head h1 { font-size:clamp(2rem,2.7vw,2.5rem); }
+.hero h1 { font-size:clamp(1.85rem,2.7vw,2.5rem); }
+.study-layout { grid-template-columns:176px minmax(0,1fr); gap:32px; }
+.subject-card { padding:20px 0; min-height:96px; }
+.rec-card { padding:16px 20px; }
+.chart-card { padding-top:20px; }
+@media(max-width:1000px) {
+ .landing { gap:32px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+ .landing-form { padding-top:64px; }
+ .landing-hero { font-size:2.7rem; }
+ .landing-facts { grid-template-columns:1fr 1fr 1fr; }
+ .study-layout { grid-template-columns:160px minmax(0,1fr); gap:24px; }
+}
+@media(max-width:720px) {
+ .site-nav { gap:16px; }
+ main:has(.landing) { padding-top:24px; }
+ .landing { grid-template-columns:minmax(0,1fr); gap:24px; }
+ .landing-copy { padding-top:8px; }
+ .landing-hero { font-size:2.6rem; max-width:20ch; }
+ .landing-signature { margin-top:24px; }
+ .landing-form { padding-top:0; }
+ .signup-card { padding:20px; }
+ .landing-facts { grid-template-columns:minmax(0,1fr); gap:12px; }
+ .landing-facts li:nth-child(2),.landing-facts li:last-child { margin-top:0; }
+ .landing-facts li:last-child { padding:16px 0; }
+ .study-layout { grid-template-columns:minmax(0,1fr); gap:24px; }
+}

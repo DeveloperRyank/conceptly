@@ -16,3 +16,7 @@ These rules apply to future website changes.
 - Explain errors accurately with a useful next action. Provide branded 404 and server-error pages.
 - Maintain password hashing, account lockout, CSRF checks, secure sessions and account isolation. Never describe security as guaranteed or assign an unmeasured grade.
 - Keep the interface minimal. New decoration must serve a clear purpose.
+
+## Layout reference
+
+Use the supplied architecture reference for proportions: a compact header, broad left-aligned headline, short supporting copy, regular-sized actions, and a small asymmetrical group of cards below. Preserve Conceptly colours and handwriting; do not copy the photography or introduce photos. Stack the composition naturally on phones.
