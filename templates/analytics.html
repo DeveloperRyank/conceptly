@@ -8,7 +8,7 @@
 
 <div class="hero">
   <h1>My progress</h1>
-  <p>Everything the tutor has learned about you — tracked concept by concept, from lessons, the Exam Center and the papers you uploaded.</p>
+  <p>See what your answers reveal, where you’re improving, and what to work on next.</p>
 </div>
 
 <div class="tile-grid">
@@ -19,6 +19,14 @@
     <div class="t-value">{% if avg is not none %}{{ (avg * 100) | round | int }}<small>%</small>{% else %}—{% endif %}</div></div>
   <div class="tile"><div class="t-label">Papers analysed</div><div class="t-value">{{ documents | length }}</div></div>
 </div>
+
+<section class="lesson-activity" aria-label="Lesson activity">
+  <h2>Lessons</h2>
+  <p>{{ lesson_activity | length }} opened · {{ lesson_activity | selectattr('completed') | list | length }} completed</p>
+  {% for activity in lesson_activity[:5] %}
+  <p><a href="{{ url_for('lesson', subject=activity.subject, topic=activity.topic) }}">{{ topic_name(activity.subject, activity.topic) }}</a> — {{ 'Completed' if activity.completed else 'In progress' }}</p>
+  {% else %}<p>Open a lesson to start tracking it here. Scores come from marked answers.</p>{% endfor %}
+</section>
 
 {% if recommendation %}
 <div class="rec-card">
@@ -52,7 +60,7 @@
 {% endif %}
 
 {% if not studied %}
-<div class="empty">No data yet — do a lesson, answer a paper in the Exam Center, or upload a paper, and your analytics will build here.</div>
+<div class="empty">Your progress starts with an answer. Try a practice paper or upload marked work to see your strengths and next steps.</div>
 {% else %}
 <div class="chart-grid">
   <div class="chart-card">
@@ -144,9 +152,19 @@
   if (!document.getElementById("chart-concepts")) return;
   Chart.defaults.color = "#BFB09C";
   Chart.defaults.borderColor = "rgba(244,235,221,0.10)";
-  Chart.defaults.font.family = '"Inter", system-ui, sans-serif';
+  Chart.defaults.font.family = '"Source Sans 3", system-ui, sans-serif';
+  const labelTicks = { callback: function(value) {
+    const label = this.getLabelForValue(value);
+    const words = String(label).split(' '), lines = []; let line = '';
+    for (const word of words) {
+      if (line && (line + ' ' + word).length > 16) { lines.push(line); line = word; }
+      else line += (line ? ' ' : '') + word;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }};
   const grid = { color: "rgba(244,235,221,0.07)" };
-  const colour = (p) => (p < 0.4 ? "#C4483C" : p < 0.7 ? "#D9A648" : "#74A98D");
+  const colour = () => "#FF6B57";
 
   if (D.concepts.length) {
     const rows = D.concepts.slice(0, 14);
@@ -160,7 +178,7 @@
       options: {
         indexAxis: "y", responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
-        scales: { x: { min: 0, max: 100, grid }, y: { grid: { display: false } } },
+        scales: { x: { min: 0, max: 100, grid }, y: { grid: { display: false }, ticks: labelTicks } },
       },
     });
   } else {
@@ -184,7 +202,7 @@
       options: {
         indexAxis: "y", responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
-        scales: { x: { min: 0, max: 100, grid }, y: { grid: { display: false } } },
+        scales: { x: { min: 0, max: 100, grid }, y: { grid: { display: false }, ticks: labelTicks } },
       },
     });
   }
@@ -200,7 +218,7 @@
       data: {
         labels: errKeys.map(k => D.error_labels[k] || k),
         datasets: [{ data: errKeys.map(k => errTotals[k]),
-          backgroundColor: ["#FF6B57", "#D9A648", "#74A98D", "#BFB09C", "#26406B"],
+          backgroundColor: ["#FF6B57", "#F4EBDD", "#BFB09C", "#827E78", "#26406B"],
           borderColor: "#0E1F3D", borderWidth: 1 }],
       },
       options: { responsive: true, maintainAspectRatio: false, cutout: "62%",
@@ -218,7 +236,7 @@
       data: {
         labels: subj.map(s => s.name),
         datasets: [{ label: "Avg mastery %", data: subj.map(s => Math.round((s.avg_score || 0) * 100)),
-          backgroundColor: subj.map(s => s.accent || "#FF6B57"), borderRadius: 6 }],
+          backgroundColor: subj.map(() => "#FF6B57"), borderRadius: 6 }],
       },
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },

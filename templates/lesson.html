@@ -7,23 +7,13 @@
 </div>
 <div class="player">
   <div class="board-wrap">
-    <svg id="board" role="img" aria-label="The whiteboard, written as the lesson plays"></svg>
-    <div class="overlay" id="loading" style="display: none;">
+    <svg data-preparing id="board" role="img" aria-label="The whiteboard, written as the lesson plays"></svg>
+    <div class="overlay" id="loading" role="status">
       <div class="load-board">
-        <svg class="doodles" viewBox="0 0 340 110" aria-hidden="true">
-          <path class="doodle d1" pathLength="1"
-                d="M62 12 v26 l-17 40 a11 11 0 0 0 10 15 h24 a11 11 0 0 0 10 -15 l-17 -40 v-26 z M54 12 h22" />
-          <ellipse class="doodle d2" pathLength="1" cx="170" cy="55" rx="34" ry="13" />
-          <ellipse class="doodle d2" pathLength="1" cx="170" cy="55" rx="34" ry="13" transform="rotate(60 170 55)" />
-          <ellipse class="doodle d2" pathLength="1" cx="170" cy="55" rx="34" ry="13" transform="rotate(-60 170 55)" />
-          <circle class="doodle d2" pathLength="1" cx="170" cy="55" r="4" />
-          <path class="doodle d3" pathLength="1" d="M248 94 h84 M248 94 v-72" />
-          <path class="doodle d4" pathLength="1" d="M256 84 q14 -6 22 -20 t26 -26 t20 -12" />
-        </svg>
         <div class="load-title" id="load-title">Drawing your lesson…</div>
-        <ul class="load-steps" id="load-steps"></ul>
-        <div class="load-bar"><i></i></div>
-        <div class="load-sub" id="load-sub">The board is being written stroke by stroke — the first draw of a topic takes up to a minute.</div>
+
+
+        <div class="load-sub" id="load-sub">Preparing the lesson and its diagrams. A new lesson can take up to a minute.</div>
       </div>
     </div>
     <div class="overlay" id="load-error" style="display: none;">
@@ -67,8 +57,6 @@
 </div>
 
 <div class="done-panel" id="lesson-done" style="display: none;">
-  <div class="done-badge">{{ icon("check") }}</div>
-  <div class="done-eyebrow">Board complete</div>
   <h2 class="done-title">You worked through {{ topic_name(subject, topic) }}</h2>
   <p class="done-sub">The board stays yours to revisit — scrub back to any line of it.
     {%- if practicable %} Now take it somewhere it counts.

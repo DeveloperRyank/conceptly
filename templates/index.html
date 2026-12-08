@@ -2,29 +2,14 @@
 {% from "icons.html" import icon %}
 {% block title %}Conceptly — Subjects{% endblock %}
 {% block content %}
-<div class="hero">
-  <h1>What do you want to master today{{ ', ' + student.name if student else '' }}?</h1>
-  <p>Pick a subject, then choose a whiteboard lesson, answer practice questions in the Exam Center, or upload a paper for the AI to analyse and fold into your profile.</p>
-</div>
+<header class="dashboard-head">
+  <div><p class="section-label">Your study space</p><h1>Make room for your<br><span class="hand-accent">next breakthrough{{ ', ' + student.name if student else '' }}.</span></h1></div>
+  <p>Pick up a lesson, put an idea into practice, or work through a paper. Start where you need it.</p>
+</header>
 
-{% if welcome %}
-<div class="done-panel">
-  <div class="done-eyebrow">Signed in</div>
-  <h2 class="done-title">Welcome back{{ ', ' + student.name if student else '' }}.</h2>
-  <p class="done-sub">
-    {% if studied %}
-      Your profile already covers <strong>{{ studied }}</strong> topic{{ '' if studied == 1 else 's' }} —
-      the tutor still knows exactly where you lost marks.
-    {% else %}
-      Nothing marked yet, so everything from here is progress.
-    {% endif %}
-  </p>
-  <div class="done-actions">
-    <a class="btn ghost" href="{{ url_for('analytics') }}">See my progress</a>
-  </div>
-</div>
-{% endif %}
-
+{% if welcome %}<p class="welcome-line">Welcome back{{ ', ' + student.name if student else '' }}. <a href="{{ url_for('analytics') }}">See your progress →</a></p>{% endif %}
+<div class="study-layout">
+<aside class="study-sidebar" aria-label="Study options">
 <div class="cur-switch">
   <span class="cur-label">Curriculum</span>
   {% for c in curricula %}
@@ -36,6 +21,10 @@
   {% endfor %}
 </div>
 
+<div class="sidebar-links"><a href="{{ url_for('upload') }}">Bring your own paper <span aria-hidden="true">{{ icon("arrow") }}</span></a><a href="{{ url_for('analytics') }}">Review your progress <span aria-hidden="true">{{ icon("arrow") }}</span></a></div>
+<p class="sidebar-note">Your next step doesn’t have to be a whole chapter.</p>
+</aside>
+<section class="study-main" aria-labelledby="subjects-title">
 {% if recommendation %}
 <div class="rec-card">
   <div class="target">{{ icon("target") }}</div>
@@ -68,21 +57,22 @@
 {% endif %}
 
 <div class="section-head">
-  <h2>Subjects</h2>
+  <h2 id="subjects-title">Your subjects</h2><span class="section-detail">Choose a place to start</span>
 </div>
 
 <div class="subject-grid">
   {% for s in subjects %}
   {% set ready = s.has_data or s.has_notes %}
   <a class="subject-card" href="{{ url_for('subject', subject=s.slug) }}">
-    <span class="pill {{ 'live' if ready else 'soon' }}">{{ 'Live' if ready else 'Soon' }}</span>
     <span class="s-icon">{{ icon(s.icon) }}</span>
-    <div class="s-title">{{ s.name }}</div>
-    <div class="s-meta">{{ s.topic_count }} topics
+    <div class="s-title">{{ s.name }}</div><span class="subject-arrow" aria-hidden="true">{{ icon("arrow") }}</span>
+    <div class="s-meta">{{ s.topic_count }} topics{% if not ready %} · Coming soon{% endif %}
       {%- if s.studied %} · {{ s.studied }} studied · {{ (s.avg_score * 100) | round | int }}% avg{% endif %}
     </div>
-    <div class="bar s-bar"><div style="width: {{ ((s.avg_score or 0) * 100) | round | int }}%;"></div></div>
+    {% if s.studied %}<div class="bar s-bar"><div style="width: {{ ((s.avg_score or 0) * 100) | round | int }}%;"></div></div>{% endif %}
   </a>
   {% endfor %}
+</div>
+</section>
 </div>
 {% endblock %}

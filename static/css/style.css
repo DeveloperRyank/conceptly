@@ -3,18 +3,18 @@
    Sage and ochre survive where a colour carries information a student must read off the
    screen (a correct answer, an indicator), never as decoration. */
 
-/* Inter, self-hosted. One variable file covers weights 100-900, latin subset, so the
+/* Source Sans 3, self-hosted. One variable file covers weights 100-900, latin subset, so the
    type looks the same on every device and no request leaves the origin.
-   SIL Open Font License 1.1 — static/fonts/INTER-LICENSE.txt */
+   SIL Open Font License 1.1 — static/fonts/SOURCE-SANS-3-LICENSE.txt */
 @font-face {
-  font-family: "Inter var";
+  font-family: "Source Sans 3";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("../fonts/source-sans-3-latin-wght-normal.woff2") format("woff2-variations");
 }
 
-/* The board's hand. Inter is for the interface; everything written on the board is
+/* The board's hand. Source Sans 3 is for the interface; everything written on the board is
    Caveat, so ink and UI can never be mistaken for each other. */
 @font-face {
   font-family: "Caveat";
@@ -82,8 +82,8 @@
   --track-micro: 0.08em;
 
   /* The hand's own scale. Caveat is drawn on a slant with a small cap height, so at the
-     same px as Inter it reads a fifth smaller and much lighter. Every hand size below is
-     the Inter size it replaces, scaled up — that is why the two can sit in one sentence
+     same px as Source Sans 3 it reads a fifth smaller and much lighter. Every hand size below is
+     the Source Sans 3 size it replaces, scaled up — that is why the two can sit in one sentence
      and look like one voice at two volumes, rather than a font swap. */
   --th-hero: clamp(2.625rem, 1.75rem + 3.6vw, 4.25rem);
   --th-h1: clamp(2rem, 1.5rem + 1.7vw, 2.75rem);
@@ -121,7 +121,7 @@
   /* The same hand, named for what it is in the interface rather than on the board. */
   --hand: var(--wb-hand);
   /* The other voice, named so a rule can say which one it is borrowing. */
-  --type: "Inter var", "Inter", system-ui, "Segoe UI", sans-serif;
+  --type: "Source Sans 3", system-ui, "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -157,7 +157,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
    board is the face of the product. It is used the way a person would use it: for the
    name, the headline of a screen, the title of a section, and the one line the tutor
    says about you. Everything a student reads in order to *do* something — a paragraph,
-   a question, a choice, a field, a number in a table — stays in Inter, because
+   a question, a choice, a field, a number in a table — stays in Source Sans 3, because
    handwriting is tiring to read in quantity and a site that is hard to read has not
    been designed, only decorated. Two rules make the split hold:
      1. hand text is never uppercase and never carries numbers that must be compared;

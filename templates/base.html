@@ -8,25 +8,26 @@
   {% if student %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
   <title>{% block title %}Conceptly{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-  <link rel="preload" href="{{ url_for('static', filename='fonts/inter-latin-wght-normal.woff2') }}"
+  <link rel="preload" href="{{ url_for('static', filename='fonts/source-sans-3-latin-wght-normal.woff2') }}"
         as="font" type="font/woff2" crossorigin>
   <!-- The board measures real glyphs to place its marks, so the hand must be loaded
        before a lesson plays rather than swapped in underneath it. -->
   <link rel="preload" href="{{ url_for('static', filename='fonts/caveat-latin-wght-normal.woff2') }}"
         as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/interface.css') }}">
 </head>
-<body>
+<body class="page-{{ request.endpoint or 'unknown' }} {{ 'signed-in' if student else 'public-page' }}">
   {% from "icons.html" import icon %}
   <a class="skip" href="#main">Skip to content</a>
 
-  <nav>
+  <nav class="site-nav" aria-label="Main navigation">
     <a class="brand wordmark" href="{{ url_for('index') }}">Conceptly<svg class="brand-line" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><path d="M1.5 4.3C21 1.5 39 5.5 59 3.2S91 1.7 98.5 3.7"/></svg></a>
     <div class="links">
       {% if student %}
         <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Subjects</a>
         <a href="{{ url_for('upload') }}" class="{{ 'active' if request.endpoint == 'upload' }}">Upload</a>
-        <a href="{{ url_for('analytics') }}" class="{{ 'active' if request.endpoint == 'analytics' }}">Analytics</a>
+        <a href="{{ url_for('analytics') }}" class="{{ 'active' if request.endpoint == 'analytics' }}">Progress</a>
       {% else %}
         <a href="{{ url_for('index') }}#signup">Create account</a>
         <a href="{{ url_for('sign_in') }}" class="{{ 'active' if request.endpoint == 'sign_in' }}">Sign in</a>

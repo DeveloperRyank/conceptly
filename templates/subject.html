@@ -44,13 +44,14 @@
 
 <div class="section-head">
   <h2>Topics</h2>
-  <span class="tag">Lesson = animated whiteboard · Exam Center = a marked practice paper</span>
+  <span class="section-detail">Learn the idea. Then practise it.</span>
 </div>
 
 {# One list of every topic is what turned this page into a scroll. Grouped by the year it
    is taught in, with the student's own year opened first, a subject reads as three or four
    short blocks instead of thirty-odd cards. <details> is the whole mechanism, so the page
    groups and folds with no script at all; topics.js only adds the search box. #}
+<div class="syllabus-layout">
 <div class="tp-tools" hidden>
   <label class="sr-only" for="tp-q">Search {{ subject.name }} topics</label>
   <span class="tp-search">{{ icon("search") }}
@@ -110,7 +111,7 @@
             <a class="btn small ghost" href="{{ url_for('exam', subject=subject.slug, topic=t.slug) }}">Exam Center</a>
             {% endif %}
             {% if not t.ready %}
-            <span class="chip err">Locked</span>
+
             {% endif %}
           </div>
         </li>
@@ -122,6 +123,7 @@
   {% endfor %}
   <p class="tp-none empty" hidden>No topic in {{ subject.name }} is called that. Try a word
     from the middle of the name, or clear the search.</p>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}

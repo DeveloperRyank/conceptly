@@ -188,6 +188,13 @@ CREATE TABLE IF NOT EXISTS students (
     locked_until {NUM} NOT NULL DEFAULT 0,
     created_at {NUM} NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lesson_activity (
+    student_id INTEGER NOT NULL,
+    topic TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    updated_at {NUM} NOT NULL,
+    PRIMARY KEY (student_id, topic)
+);
 CREATE TABLE IF NOT EXISTS concept_mastery (
     student_id INTEGER NOT NULL,
     topic TEXT NOT NULL,
@@ -667,6 +674,27 @@ def get_error_tally(subject=None, topic=None, concept=None, sid=None):
     return tally
 
 
+def record_lesson_activity(subject, topic, completed=False, sid=None):
+    sid = _sid(sid)
+    if not sid:
+        raise ValueError("Sign in to save lesson progress.")
+    with _conn() as c:
+        c.execute("INSERT INTO lesson_activity (student_id, topic, completed, updated_at) "
+                  "VALUES (?, ?, ?, ?) ON CONFLICT (student_id, topic) DO UPDATE SET "
+                  "completed = CASE WHEN excluded.completed = 1 THEN 1 ELSE lesson_activity.completed END, "
+                  "updated_at = excluded.updated_at", (sid, _key(subject, topic), int(completed), time.time()))
+
+
+def get_lesson_activity(sid=None):
+    sid = _sid(sid)
+    if not sid:
+        return []
+    with _conn() as c:
+        rows = c.execute("SELECT topic, completed, updated_at FROM lesson_activity "
+                         "WHERE student_id = ? ORDER BY updated_at DESC", (sid,)).fetchall()
+    return [dict(r, subject=_split(r["topic"])[0], topic=_split(r["topic"])[1]) for r in rows]
+
+
 def get_history(limit=100, subject=None, sid=None):
     sid = _sid(sid)
     if not sid:
@@ -790,7 +818,7 @@ def recommend_next(subject=None, valid_keys=None, sid=None):
 # dumped every name on the sign-in page and /login/<id> accepted a URL as proof,
 # so any visitor could read any student's work. It is gone.
 
-MIN_PASSWORD = 8            # NIST SP 800-63B floor; no composition rules, no maximum hassle
+MIN_PASSWORD = 15           # New passwords use a long passphrase; existing hashes remain valid.
 MAX_PASSWORD = 128          # scrypt cost scales with the input, so cap it: a 10 MB "password"
                             # would tie up a serverless request long enough to be free DoS
 MAX_FAILED = 8              # then the account waits out LOCK_SECONDS
@@ -1403,6 +1431,7 @@ def list_walkthroughs(sid, limit=20):
 # (section name, table, columns, column to sort by). Every one of these tables
 # carries student_id. Sorting is by a real column because Postgres has no rowid.
 _OWNED_SECTIONS = (
+    ("lesson_activity", "lesson_activity", ("topic", "completed", "updated_at"), "topic"),
     ("topic_scores", "topic_seed", ("topic", "score"), "topic"),
     ("concept_mastery", "concept_mastery",
      ("topic", "concept", "p", "answers", "updated_at"), "topic"),
@@ -1419,7 +1448,7 @@ _OWNED_SECTIONS = (
 )
 
 # Tables holding a JSON string; the "_json" suffix is dropped once parsed.
-_OWNED_DELETE = ("topic_seed", "concept_mastery", "error_tally", "history", "lessons",
+_OWNED_DELETE = ("lesson_activity", "topic_seed", "concept_mastery", "error_tally", "history", "lessons",
                  "documents", "grading_jobs", "walkthroughs")
 
 

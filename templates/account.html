@@ -10,6 +10,7 @@
       the whole thing. All three happen here, and only for the account you are in.</p>
   </div>
 
+  <div class="account-content">
   {% if notice %}<div class="banner good" role="status">{{ icon("check") }} {{ notice }}</div>{% endif %}
   {% if error %}<div class="banner" role="alert">{{ icon("alert") }} {{ error }}</div>{% endif %}
 
@@ -78,9 +79,9 @@
         <div class="fld">
           <label for="new_password">New password</label>
           <input type="password" id="new_password" name="new_password" class="field"
-                 minlength="8" maxlength="128" autocomplete="new-password" required
+                 minlength="15" maxlength="128" autocomplete="new-password" required
                  style="width:100%">
-          <p class="fld-hint">At least 8 characters, and not one of the common ones.</p>
+          <p class="fld-hint">At least 15 characters, and not one of the common ones.</p>
         </div>
       </div>
       <button class="btn" type="submit" data-once>Change password</button>
@@ -127,5 +128,6 @@
     Questions about any of this: <a href="mailto:{{ support_email }}">{{ support_email }}</a>.
     The full picture is in the <a href="{{ url_for('privacy') }}">Privacy Policy</a>.
   </p>
+</div>
 </div>
 {% endblock %}

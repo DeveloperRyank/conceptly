@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — Conceptly{% endblock %}
+{% block content %}
+<section class="error-page">
+<p class="section-label">{{ code }}</p>
+<h1>{{ heading }}</h1><p>{{ message }}</p>
+<a class="btn" href="{{ url_for('index') }}">Back to Conceptly</a>
+</section>
+{% endblock %}

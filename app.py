@@ -226,6 +226,10 @@ def _security_headers(response):
     response.headers["X-Frame-Options"] = "DENY"          # belt and braces beside frame-ancestors
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), interest-cohort=()"
+    if request.endpoint != "static":
+        response.headers["Cache-Control"] = "private, no-store"
+    if request.is_secure:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 
@@ -243,7 +247,7 @@ def _bind_current_student():
         if not expected or not secrets.compare_digest(str(given), str(expected)):
             return _refuse("Your session expired. Reload the page and try again.", 400)
 
-    if request.endpoint in PUBLIC_ENDPOINTS:
+    if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
         return None
     if sid is None or profile.get_student(sid) is None:
         session.pop("sid", None)
@@ -463,6 +467,8 @@ def _subject_stats(subjects, sid=None):
 
 @app.context_processor
 def inject_globals():
+    if g.get("error_page"):
+        return {"student": None, "config_problems": []}
     cur = current_curriculum()
     cur_obj = curriculum.get_curriculum(cur) or {}
     return {
@@ -663,6 +669,7 @@ def terms():
 
 #: what each count on /account is called in the student's own words
 _DATA_LABELS = {
+    "lesson_activity": "Lesson activity records",
     "topic_scores": "Topic starting scores",
     "concept_mastery": "Concept mastery estimates",
     "mistake_patterns": "Mistake patterns",
@@ -1161,6 +1168,38 @@ def walkthrough_advance(wt_id):
     })
 
 
+@app.route("/api/lesson/activity", methods=["POST"])
+def lesson_activity():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Send a lesson subject and topic."), 400
+    subject, topic = data.get("subject"), data.get("topic")
+    if not isinstance(subject, str) or not isinstance(topic, str) or not topic_ready(subject, topic):
+        return jsonify(error="That lesson is not available."), 400
+    completed = data.get("completed", False)
+    if not isinstance(completed, bool):
+        return jsonify(error="Completion must be true or false."), 400
+    profile.record_lesson_activity(subject, topic, completed)
+    return jsonify(saved=True)
+
+
+@app.errorhandler(404)
+def not_found(error):
+    if _wants_json():
+        return jsonify(error="That address does not exist. Check the link and try again."), 404
+    return render_template("error.html", code=404, heading="This page isn’t here.",
+                           message="The link may have changed. Return to your subjects to continue."), 404
+
+
+@app.errorhandler(500)
+def server_error(error):
+    g.error_page = True
+    if _wants_json():
+        return jsonify(error="The request could not be completed. Try again shortly."), 500
+    return render_template("error.html", code=500, heading="We couldn’t load this page.",
+                           message="Please try again shortly. If it keeps happening, contact " + SUPPORT_EMAIL + "."), 500
+
+
 @app.route("/analytics")
 def analytics():
     mastery = _topic_rows()
@@ -1170,6 +1209,7 @@ def analytics():
     return render_template(
         "analytics.html",
         mastery=mastery,
+        lesson_activity=profile.get_lesson_activity(),
         concepts=concept_rows,
         subjects=subs,
         history=profile.get_history(limit=60),

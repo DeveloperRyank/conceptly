@@ -23,3 +23,31 @@ falls back to the existing narrator. The lesson player uses audio progress to ke
 writing and voice aligned and applies its selected playback rate.
 
 No host or credential was provided for this update, so the connector is dormant.
+
+## Setup checklist
+
+VoiceStudio is the host application; you choose a speech engine inside it. The
+current upstream API accepts `model: "omnivoice"`, `voice: "default"`, and WAV
+output, matching Conceptly's connector.
+
+1. Choose an always-on server capable of running the engine. GPU hosting is
+   preferable for quick lesson narration; use the upstream hardware guide for
+   the engine you select. Vercel remains the web host.
+2. Follow the [Docker installation guide](https://github.com/debpalash/VoiceStudio/blob/main/docs/install/docker.md).
+   Use the stable image, a persistent data volume, and a privately stored
+   `OMNIVOICE_API_KEY`. Bind the container to localhost behind an HTTPS proxy.
+3. Open VoiceStudio's interface, install the engine and test a short narration.
+   Select a stock voice or a voice you have permission to use. Copy its profile
+   ID if you do not want the default voice.
+4. Test `POST https://YOUR-HOST/v1/audio/speech` with a Bearer API key and JSON:
+   `{"model":"omnivoice","voice":"default","input":"A cube has six faces.","response_format":"wav","speed":1.0}`.
+   The response must be a playable WAV. Test a typical lesson paragraph as well:
+   Conceptly allows 25 seconds for synthesis, so keep the model warm.
+5. Add the four `VOICESTUDIO_*` variables listed above to the Conceptly Vercel
+   project (internally named `brightboard`), then redeploy. Enter secrets in
+   Vercel's environment settings, never in chat or the repository.
+6. Play a lesson and confirm the chosen voice, pause/resume and writing timing.
+   If the service is unavailable, Conceptly uses its existing narration fallback.
+
+The connector has automated mocked-response coverage. A real hosted voice and
+latency check is still required before calling the integration live.

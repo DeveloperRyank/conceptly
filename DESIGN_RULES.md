@@ -1,0 +1,18 @@
+# Conceptly design rules
+
+These rules apply to future website changes.
+
+- Preserve Conceptly’s navy and cream scheme, coral accent, personal handwritten wordmark and teaching-board handwriting.
+- No photos or emoji. Use relevant teaching diagrams where they help understanding.
+- No gradients, decorative badges, unnecessary cards or excessive padding.
+- Use varied, purposeful layouts rather than centring every section.
+- Use Source Sans 3 for interface text and Caveat for the personal handwritten identity. Do not use Inter.
+- Use one decorative accent colour: coral. Reserve other colours for information that requires differentiation.
+- Keep readable text, regular-sized controls and accessible touch targets.
+- Use a four-pixel spacing scale: 4, 8, 12, 16, 24, 32, 48, 64.
+- Prefer plain progress messages to spinners. Do not show invented loading milestones.
+- Prevent repeated taps from submitting the same work twice.
+- Cache reusable assets and generated lessons; keep private account pages out of shared caches.
+- Explain errors accurately with a useful next action. Provide branded 404 and server-error pages.
+- Maintain password hashing, account lockout, CSRF checks, secure sessions and account isolation. Never describe security as guaranteed or assign an unmeasured grade.
+- Keep the interface minimal. New decoration must serve a clear purpose.

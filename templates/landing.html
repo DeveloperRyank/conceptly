@@ -4,14 +4,18 @@
 {% block title %}Conceptly — find the concept behind the lost marks{% endblock %}
 {% block content %}
 <section class="landing">
+  <div class="landing-copy">
+  <p class="section-label">Your space to understand</p>
   <h1 class="landing-hero">
     <span class="lh-quiet">You already know</span>
     <span class="lh-loud">where you lost marks.</span>
   </h1>
 
-  <p class="lh-sub">Mark a real past paper and Conceptly names the one concept behind the
-    loss — then teaches exactly that.</p>
-
+  <p class="lh-sub">Turn the marks you missed into something you understand. Work through a lesson, practise a question, or bring your own paper.</p>
+  <a class="text-link" href="#how-it-works">A little practice. A clearer understanding. <span aria-hidden="true">{{ icon("arrow") }}</span></a>
+  <div class="landing-note" aria-hidden="true"><span>Learn it.</span><span>Work it out.</span><span>Make it yours.</span></div>
+  </div>
+  <div class="landing-form">
   {% if notice %}<div class="banner good" role="status">{{ icon("check") }} {{ notice }}</div>{% endif %}
   {% if error %}<div class="banner" role="alert">{{ icon("alert") }} {{ error }}</div>{% endif %}
 
@@ -52,9 +56,9 @@
       <div class="fld">
         <label for="password">Password</label>
         <input type="password" id="password" name="password" class="field"
-               minlength="8" maxlength="128" autocomplete="new-password" required
+               minlength="15" maxlength="128" autocomplete="new-password" required
                data-autofocus>
-        <p class="fld-hint">At least 8 characters. A short phrase you can remember works best.</p>
+        <p class="fld-hint">At least 15 characters. A short phrase you can remember works best.</p>
       </div>
     </fieldset>
 
@@ -85,9 +89,10 @@
     </p>
   </form>
 
-  <ul class="landing-facts">
-    <li>{{ icon("file") }} <span><b>Real papers.</b> Questions come from the actual past-paper bank, never invented ones.</span></li>
-    <li>{{ icon("bulb") }} <span><b>One gap at a time.</b> The concept you lost is drawn and spoken on a whiteboard — never the whole chapter.</span></li>
+  </div>
+  <ul class="landing-facts" id="how-it-works">
+    <li>{{ icon("file") }} <span><b>Practice with purpose.</b> Work through reviewed practice questions and past-paper material.</span></li>
+    <li>{{ icon("bulb") }} <span><b>See the reasoning.</b> Follow the writing and diagrams, hear the explanation, and pause to ask.</span></li>
     <li>{{ icon("shield") }} <span><b>Yours alone.</b> Every page of work is read back only to the account that made it.</span></li>
   </ul>
 </section>

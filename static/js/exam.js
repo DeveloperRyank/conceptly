@@ -348,6 +348,7 @@ function startClock() {
 // ---------- submit ----------
 
 async function submitExam() {
+  if (document.getElementById("btn-submit").disabled) return;
   readWidget();
   const payload = questions
     .map((q, i) => ({ uid: q.uid, question: q.question, concept: q.concept, answer: composed(i), image: draft.answers[i]?.image || "" }))
@@ -356,7 +357,7 @@ async function submitExam() {
 
   const btn = document.getElementById("btn-submit");
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Handing in your paper…';
+  btn.textContent = 'Handing in your paper…';
   try {
     const resp = await fetch("/api/submit_test", {
       method: "POST",

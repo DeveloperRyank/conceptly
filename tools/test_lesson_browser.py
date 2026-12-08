@@ -42,7 +42,7 @@ def main():
                         context=browser.new_context(viewport={'width':width,'height':900},has_touch=True,reduced_motion='reduce')
                         context.add_cookies([{'name':'session','value':cookie,'url':base}]);context.add_init_script(MOCK_SPEECH)
                         page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                        before=profile.DB_PATH.read_bytes()
+                        before=profile.get_history(sid=sid)
                         page.goto(base+'/lesson/mathematics/volume_area');page.wait_for_function('!!plan && !!beats.length')
                         assert page.locator('.learning-profile,#keyword-listen,#lesson-explore').count()==0
                         assert page.evaluate('window.__recognitions.length')==1
@@ -64,7 +64,8 @@ def main():
                         # A denied microphone does not cause repeated prompts.
                         page.evaluate('window.__recognitions.at(-1).onerror({error:"not-allowed"})');page.locator('#btn-playpause').click()
                         assert page.evaluate('window.__recognitions.length')==3
-                        assert profile.DB_PATH.read_bytes()==before
+                        assert profile.get_history(sid=sid)==before
+                        assert profile.get_lesson_activity(sid=sid)
                         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                         page.goto(base+'/lesson/computer/hardware');page.wait_for_function('!!plan')
                         page.evaluate('seekTo(plan.scenes[0].t1-.01,false)')

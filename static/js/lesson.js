@@ -18,13 +18,6 @@ const SPEEDS = {
   normal: 1.25,
   fast: 1.5,
 };
-const LOAD_MSGS = [
-  "Reading the notes…",
-  "Choosing the worked examples…",
-  "Sharpening the pen…",
-  "Setting out the board…",
-  "Rehearsing what to say…",
-];
 const SEEK_STEP = 0.1;
 // The width below which the board writes itself for the screen it is on rather than
 // the wide sheet a desk gets. It is the breakpoint the layout of the page already moves at.
@@ -45,7 +38,7 @@ let spoken = -1;          // index of the last line the voice has started
 let voicing = null;       // {i, base, dur, wall} while a line is driving the clock
 
 let pollTimer = null;
-let msgTimer = null;
+let pollEpoch = 0;
 let soundHintTimer = null;
 let startedAt = 0;
 let doneShown = false;
@@ -103,29 +96,18 @@ function showLoading() {
   document.getElementById("loading").style.display = "";
   document.getElementById("load-error").style.display = "none";
   document.getElementById("lesson-controls").style.visibility = "hidden";
-  const list = document.getElementById("load-steps");
-  list.innerHTML = LOAD_MSGS.map((m) => `<li>${m.replace(/…+$/, "")}</li>`).join("");
-  const lis = list.children;
-  let n = 0;
-  const paint = () => {
-    document.getElementById("load-title").textContent = LOAD_MSGS[n % LOAD_MSGS.length];
-    const i = Math.min(n, lis.length - 1);
-    for (let k = 0; k < lis.length; k++) lis[k].className = k < i ? "done" : k === i ? "active" : "";
-  };
-  paint();
-  clearInterval(msgTimer);
-  msgTimer = setInterval(() => { n++; paint(); }, 3000);
+  document.getElementById("board").setAttribute("data-preparing", "");
+  document.getElementById("load-title").textContent = "Preparing your lesson…";
+
 }
 
 function hideLoading() {
-  clearInterval(msgTimer);
   document.getElementById("loading").style.display = "none";
   document.getElementById("load-error").style.display = "none";
   document.getElementById("lesson-controls").style.visibility = "visible";
 }
 
 function showError(msg) {
-  clearInterval(msgTimer);
   document.getElementById("loading").style.display = "none";
   document.getElementById("load-error").style.display = "";
   document.getElementById("load-error-text").textContent =
@@ -140,16 +122,21 @@ function showNote(text) {
 
 function pollStatus() {
   clearInterval(pollTimer);
+  const epoch = ++pollEpoch;
+  let inFlight = false;
   pollTimer = setInterval(async () => {
+    if (inFlight || epoch !== pollEpoch) return;
+    inFlight = true;
     try {
       const resp = await fetch("/api/lesson/" + encodeURIComponent(SUBJECT) + "/" + encodeURIComponent(TOPIC) + "/status");
       const data = await readJSON(resp);
+      if (epoch !== pollEpoch) return;
       if (data.status === "ready") {
         const d = await fetch("/api/lesson/" + encodeURIComponent(SUBJECT) + "/" + encodeURIComponent(TOPIC) + "/data");
         const lessonData = await readJSON(d);
         // The lesson can vanish between the two answers (a regeneration clears it), and a
         // 404 here would leave the player with nothing to plan. Leave the poll running.
-        if (!lessonData.lesson) return;
+        if (epoch !== pollEpoch || !lessonData.lesson) return;
         clearInterval(pollTimer);
         cacheWrite(LESSON_CACHE, lessonData.lesson);
         if (fromCache) {
@@ -170,7 +157,8 @@ function pollStatus() {
           showError(data.error);
         }
       }
-    } catch (e) { /* server restarting; keep polling */ }
+    } catch (e) { /* retry on the next interval */ }
+    finally { inFlight = false; }
   }, 2500);
 }
 
@@ -210,14 +198,16 @@ async function loadScript(data) {
   spoken = -1;
   doneShown = false;
   playing = true;
+  saveLessonActivity(false);
   startedAt = Date.now();
   document.getElementById("lesson-done").style.display = "none";
   seekEl.max = String(plan.total.toFixed(1));
   seekEl.step = String(SEEK_STEP);
   totalEl.textContent = fmtTime(plan.total);
+  wb.render(0);
+  document.getElementById("board").removeAttribute("data-preparing");
   hideLoading();
   paintPlay();
-  wb.render(0);
   beats.slice(0, 3).forEach((b) => Voice.preload(b.text));   // the opening lines, paid for
   startDue();
   if (!landed) hand.then(() => {
@@ -385,6 +375,7 @@ function showDone() {
   const panel = document.getElementById("lesson-done");
   if (!panel || doneShown) return;
   doneShown = true;
+  saveLessonActivity(true);
   const secs = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
   document.getElementById("done-steps").textContent = String(plan ? plan.scenes.length : 0);
   document.getElementById("done-concepts").textContent = String(beats.length);
@@ -684,6 +675,9 @@ function stopMic() {
 
 async function regenerate() {
   const btn = document.getElementById("btn-regenerate");
+  if (btn.disabled) return;
+  ++pollEpoch;
+  clearInterval(pollTimer);
   btn.disabled = true;
   playing = false;
   voicing = null;
@@ -767,4 +761,15 @@ function startKeywordListening() {
   };
   try { recognition.start(); state.textContent='Say “Hey tutor”, “Tutor pause”, or “I have a question”. Headphones help. Speech uses your browser’s recognition service.'; }
   catch (_) { stopKeywordListening(); state.textContent="Tap the lesson to allow the microphone, or use Ask a question."; }
+}
+
+// UPSERT on the server makes replay and repeated delivery safe.
+async function saveLessonActivity(completed) {
+  try {
+    const response = await fetch('/api/lesson/activity', {
+      method:'POST', headers:csrfHeaders({'Content-Type':'application/json'}),
+      body:JSON.stringify({subject:SUBJECT,topic:TOPIC,completed})
+    });
+    if (!response.ok) showNote('Your lesson is available, but progress could not be saved. Reload when your connection is back.');
+  } catch (_) { showNote('Progress could not be saved while offline. Your lesson can continue.'); }
 }
