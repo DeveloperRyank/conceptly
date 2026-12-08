@@ -24,3 +24,7 @@ Use the supplied architecture reference for proportions: a compact header, broad
 ## Refined visual direction
 
 Prioritize the second luminous reference: substantial left-aligned typography, an expansive hero, sculpted rounded cards and visible depth. Keep navy, cream and coral. Use custom abstract teaching geometry and light strokes, not photos. No decorative badges above headings or arrows on action buttons. Interface copy should remain comfortably readable (generally 16–20px); hero typography should be visibly prominent.
+
+## Subjects and typography
+
+Keep the subjects page task-focused: one short guide sentence, a curriculum picker and prominent available subjects. Put upcoming subjects in a closed disclosure. Keep scores, recommendations and detailed progress on the Progress page. Use a subtle coral light behind key headings, not bright outlines or busy decoration. Motion should be brief, purposeful and disabled for reduced-motion preferences.

@@ -2,77 +2,38 @@
 {% from "icons.html" import icon %}
 {% block title %}Conceptly — Subjects{% endblock %}
 {% block content %}
-<header class="dashboard-head">
-  <div><h1>Make room for your<br><span class="hand-accent">next breakthrough{{ ', ' + student.name if student else '' }}.</span></h1></div>
-  <p>Pick up a lesson, put an idea into practice, or work through a paper. Start where you need it.</p>
-</header>
+<section class="subject-space" aria-labelledby="subjects-title">
+  <header class="subject-intro">
+    <h1 id="subjects-title">What will you<br><span class="hand-accent">understand today?</span></h1>
+    <p>Choose a subject, then pick a lesson or practise a question.</p>
+  </header>
 
-{% if welcome %}<p class="welcome-line">Welcome back{{ ', ' + student.name if student else '' }}. <a href="{{ url_for('analytics') }}">See your progress</a></p>{% endif %}
-<div class="study-layout">
-<aside class="study-sidebar" aria-label="Study options">
-<div class="cur-switch">
-  <span class="cur-label">Curriculum</span>
-  {% for c in curricula %}
-  <form method="post" action="{{ url_for('set_curriculum') }}">
+  <form class="curriculum-picker" method="post" action="{{ url_for('set_curriculum') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="curriculum" value="{{ c.slug }}">
-    <button type="submit" class="cur-pill {{ 'sel' if c.slug == cur }}">{{ c.name }}</button>
+    <label for="study-curriculum">Your curriculum</label>
+    <select id="study-curriculum" name="curriculum">
+      {% for c in curricula %}<option value="{{ c.slug }}" {% if c.slug == cur %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+    </select>
+    <button class="btn ghost" type="submit" data-once>Apply</button>
   </form>
-  {% endfor %}
-</div>
 
-<div class="sidebar-links"><a href="{{ url_for('upload') }}">Bring your own paper </a><a href="{{ url_for('analytics') }}">Review your progress </a></div>
-<p class="sidebar-note">Your next step doesn’t have to be a whole chapter.</p>
-</aside>
-<section class="study-main" aria-labelledby="subjects-title">
-{% if recommendation %}
-<div class="rec-card">
-  <div class="target">{{ icon("target") }}</div>
-  <div class="rec-text">
-    {% if recommendation.self_reported %}
-      You told us <strong>{{ recommendation.topic_name }}</strong> troubles you — let's start there.
+  <div class="subject-collection">
+    {% for s in subjects if s.has_data or s.has_notes %}
+    <a class="subject-choice subject-choice-{{ s.slug }}" href="{{ url_for('subject', subject=s.slug) }}">
+      <span class="subject-mark" aria-hidden="true">{{ icon(s.icon) }}</span>
+      <h2>{{ s.name }}</h2>
+    </a>
     {% else %}
-      Your weakest concept right now is
-      {% if recommendation.concept_name %}
-        <strong>{{ recommendation.concept_name }}</strong> in {{ recommendation.topic_name }}
-      {% else %}
-        <strong>{{ recommendation.topic_name }}</strong>
-      {% endif %}
-      {% if recommendation.score is not none %}
-        ({{ recommendation.score_word }} {{ (recommendation.score * 100) | round | int }}%)
-      {% endif %}
-      {% if recommendation.error_label %}
-        · pattern: <strong>{{ recommendation.error_label }}</strong>
-      {% endif %}
-    {% endif %}
+    <p class="empty">Lessons for this curriculum are being prepared. Choose another curriculum to start learning.</p>
+    {% endfor %}
   </div>
-  {% if student and student.style == 'papers' %}
-    <a class="btn gradient" href="{{ url_for('upload') }}">Upload a paper</a>
-  {% elif student and student.style == 'tests' and recommendation.practicable %}
-    <a class="btn gradient" href="{{ url_for('exam', subject=recommendation.subject, topic=recommendation.topic) }}">Enter the Exam Center</a>
-  {% else %}
-    <a class="btn gradient" href="{{ url_for('lesson', subject=recommendation.subject, topic=recommendation.topic) }}">Study it now</a>
+
+  {% set upcoming = subjects | rejectattr('has_data') | rejectattr('has_notes') | list %}
+  {% if upcoming %}
+  <details class="upcoming-subjects">
+    <summary>Subjects coming soon</summary>
+    <ul>{% for s in upcoming %}<li><a href="{{ url_for('subject', subject=s.slug) }}">{{ s.name }}</a></li>{% endfor %}</ul>
+  </details>
   {% endif %}
-</div>
-{% endif %}
-
-<div class="section-head">
-  <h2 id="subjects-title">Your subjects</h2><span class="section-detail">Choose a place to start</span>
-</div>
-
-<div class="subject-grid">
-  {% for s in subjects %}
-  {% set ready = s.has_data or s.has_notes %}
-  <a class="subject-card" href="{{ url_for('subject', subject=s.slug) }}">
-    <span class="s-icon">{{ icon(s.icon) }}</span>
-    <div class="s-title">{{ s.name }}</div>
-    <div class="s-meta">{{ s.topic_count }} topics{% if not ready %} · Coming soon{% endif %}
-      {%- if s.studied %} · {{ s.studied }} studied · {{ (s.avg_score * 100) | round | int }}% avg{% endif %}
-    </div>
-    {% if s.studied %}<div class="bar s-bar"><div style="width: {{ ((s.avg_score or 0) * 100) | round | int }}%;"></div></div>{% endif %}
-  </a>
-  {% endfor %}
-</div>
 </section>
-</div>
 {% endblock %}
