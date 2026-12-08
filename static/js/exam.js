@@ -213,7 +213,7 @@ function showQuestion() {
 
   document.getElementById("btn-prev").disabled = idx === 0;
   const next = document.getElementById("btn-next");
-  next.textContent = idx === questions.length - 1 ? "Save answer" : "Save & next →";
+  next.textContent = idx === questions.length - 1 ? "Save answer" : "Save & next";
 
   const slot = document.getElementById("answer-slot");
   slot.dataset.kind = type.widget;

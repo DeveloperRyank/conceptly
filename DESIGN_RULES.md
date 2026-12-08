@@ -20,3 +20,7 @@ These rules apply to future website changes.
 ## Layout reference
 
 Use the supplied architecture reference for proportions: a compact header, broad left-aligned headline, short supporting copy, regular-sized actions, and a small asymmetrical group of cards below. Preserve Conceptly colours and handwriting; do not copy the photography or introduce photos. Stack the composition naturally on phones.
+
+## Refined visual direction
+
+Prioritize the second luminous reference: substantial left-aligned typography, an expansive hero, sculpted rounded cards and visible depth. Keep navy, cream and coral. Use custom abstract teaching geometry and light strokes, not photos. No decorative badges above headings or arrows on action buttons. Interface copy should remain comfortably readable (generally 16–20px); hero typography should be visibly prominent.

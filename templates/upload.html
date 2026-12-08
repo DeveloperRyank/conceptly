@@ -56,7 +56,7 @@
     <span class="wt-file">{{ w.filename }}</span>
     <span class="wt-state">{{ subject_name(w.subject) }} ·
       {% if w.status == 'done' %}all {{ w.total }} questions covered{% else %}question {{ w.idx + 1 }} of {{ w.total }}{% endif %}</span>
-    <span class="chip {{ 'correct' if w.status == 'done' else 'err' }}">{{ 'done' if w.status == 'done' else 'resume →' }}</span>
+    <span class="chip {{ 'correct' if w.status == 'done' else 'err' }}">{{ 'done' if w.status == 'done' else 'resume' }}</span>
   </a>
   {% endfor %}
 </div>

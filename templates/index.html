@@ -3,11 +3,11 @@
 {% block title %}Conceptly — Subjects{% endblock %}
 {% block content %}
 <header class="dashboard-head">
-  <div><p class="section-label">Your study space</p><h1>Make room for your<br><span class="hand-accent">next breakthrough{{ ', ' + student.name if student else '' }}.</span></h1></div>
+  <div><h1>Make room for your<br><span class="hand-accent">next breakthrough{{ ', ' + student.name if student else '' }}.</span></h1></div>
   <p>Pick up a lesson, put an idea into practice, or work through a paper. Start where you need it.</p>
 </header>
 
-{% if welcome %}<p class="welcome-line">Welcome back{{ ', ' + student.name if student else '' }}. <a href="{{ url_for('analytics') }}">See your progress →</a></p>{% endif %}
+{% if welcome %}<p class="welcome-line">Welcome back{{ ', ' + student.name if student else '' }}. <a href="{{ url_for('analytics') }}">See your progress</a></p>{% endif %}
 <div class="study-layout">
 <aside class="study-sidebar" aria-label="Study options">
 <div class="cur-switch">
@@ -21,7 +21,7 @@
   {% endfor %}
 </div>
 
-<div class="sidebar-links"><a href="{{ url_for('upload') }}">Bring your own paper <span aria-hidden="true">{{ icon("arrow") }}</span></a><a href="{{ url_for('analytics') }}">Review your progress <span aria-hidden="true">{{ icon("arrow") }}</span></a></div>
+<div class="sidebar-links"><a href="{{ url_for('upload') }}">Bring your own paper </a><a href="{{ url_for('analytics') }}">Review your progress </a></div>
 <p class="sidebar-note">Your next step doesn’t have to be a whole chapter.</p>
 </aside>
 <section class="study-main" aria-labelledby="subjects-title">
@@ -65,7 +65,7 @@
   {% set ready = s.has_data or s.has_notes %}
   <a class="subject-card" href="{{ url_for('subject', subject=s.slug) }}">
     <span class="s-icon">{{ icon(s.icon) }}</span>
-    <div class="s-title">{{ s.name }}</div><span class="subject-arrow" aria-hidden="true">{{ icon("arrow") }}</span>
+    <div class="s-title">{{ s.name }}</div>
     <div class="s-meta">{{ s.topic_count }} topics{% if not ready %} · Coming soon{% endif %}
       {%- if s.studied %} · {{ s.studied }} studied · {{ (s.avg_score * 100) | round | int }}% avg{% endif %}
     </div>

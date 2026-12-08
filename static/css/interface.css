@@ -346,3 +346,75 @@ main:has(.landing) { padding-top:32px; }
  .landing-facts li:last-child { padding:16px 0; }
  .study-layout { grid-template-columns:minmax(0,1fr); gap:24px; }
 }
+
+/* Brand presence: a luminous teaching canvas, generous type and sculpted surfaces. */
+body { font-size:18px; }
+.site-nav .links a,.site-nav .account,.site-nav .logout { font-size:1rem; }
+.site-nav .brand { font-size:2.2rem; }
+main { max-width:1440px; }
+.section-label:not(.error-page .section-label),.landing-eyebrow { display:none; }
+.landing { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:40px; }
+.landing-copy { grid-column:1/-1; position:relative; isolation:isolate; overflow:hidden; border-radius:28px; min-height:640px; padding:64px 56px; background:var(--navy-deep); border:1px solid rgba(244,235,221,.16); box-shadow:inset 0 1px 0 rgba(244,235,221,.12),0 24px 64px rgba(0,0,0,.18); }
+.brand-light { position:absolute; inset:0; z-index:-1; pointer-events:none; }
+.brand-light svg { width:100%; height:100%; }
+.landing-message { max-width:740px; }
+.landing-hero { font-size:clamp(3.5rem,5.7vw,5.4rem); line-height:1.02; max-width:14ch; margin:0 0 28px; letter-spacing:-.045em; }
+.lh-quiet { font-weight:600; }
+.lh-loud { color:var(--coral); font-size:1.04em; line-height:1.08; }
+.lh-sub { color:var(--cream); font-size:1.2rem; line-height:1.65; max-width:37ch; margin-bottom:32px; }
+.landing-actions .btn { background:var(--cream); color:var(--navy-deep); border:0; }
+.landing-actions .text-link { font-size:1.05rem; }
+.landing-signature { font-size:1.85rem; margin-top:40px; color:var(--cream); }
+.landing-form { grid-column:2; grid-row:2; padding:0; }
+.signup-card { border-radius:24px; padding:32px; background:var(--panel); border:1px solid rgba(244,235,221,.19); box-shadow:inset 0 1px 0 rgba(244,235,221,.12),0 16px 40px rgba(0,0,0,.15); }
+.landing-facts { grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:20px; }
+.landing-facts li,.landing-facts li:nth-child(2),.landing-facts li:last-child { width:100%; margin:0; padding:28px 32px; border:1px solid rgba(244,235,221,.17); border-radius:24px; background:var(--panel); box-shadow:inset 0 1px 0 rgba(244,235,221,.1),0 12px 32px rgba(0,0,0,.12); font-size:1.08rem; line-height:1.6; }
+.landing-facts li:first-child { background:var(--cream); color:var(--navy); }
+.landing-facts li:first-child b { color:var(--navy-deep); }
+.landing-facts li:nth-child(2) { width:92%; margin-left:8%; border-left:3px solid var(--coral); }
+.landing-facts li:last-child { width:92%; background:var(--navy-deep); }
+.landing-facts b { font-size:1.45rem; margin-bottom:12px; }
+.btn,.btn.pill,.btn.gradient,.btn.ghost,.btn.warn { font-size:1rem; padding:12px 20px; border-radius:12px; }
+.fld label,.field,.fld input,.fld select,.fld textarea,.qp-pill,.su-dot,.su-alt,.su-terms,.fld-hint { font-size:1rem; }
+.q-legend { font-size:1.5rem; }
+.hero h1,.dashboard-head h1 { font-size:clamp(2.5rem,4vw,3.8rem); line-height:1.12; }
+.hero p,.dashboard-head > p { font-size:1.15rem; max-width:42ch; }
+.dashboard-head { padding:24px 0 40px; align-items:center; }
+.subject-grid { gap:20px; }
+.subject-card { background:var(--panel); border:1px solid rgba(244,235,221,.14); border-radius:20px; padding:24px; min-height:148px; box-shadow:inset 0 1px 0 rgba(244,235,221,.08),0 8px 24px rgba(0,0,0,.1); }
+.subject-card:hover { background:var(--panel-2); border-color:var(--coral); }
+.subject-card .s-title { font-family:var(--type); font-size:1.35rem; }
+.subject-card .s-meta { font-size:1rem; }
+.subject-arrow { display:none; }
+.cur-pill,.sidebar-links a,.sidebar-note,.section-detail,.rec-text,.topic-row .tr-meta { font-size:1rem; }
+.rec-card { border-radius:18px; padding:24px; box-shadow:inset 0 1px 0 rgba(244,235,221,.1); }
+.chart-card h3 { font-size:1.4rem; }
+.chart-card .c-sub,.tile .t-label { font-size:1rem; }
+h2 { font-size:1.65rem; }
+.foot-note,.foot-links { font-size:1rem; }
+@media(max-width:1000px) {
+ .landing-copy { padding:48px 32px; min-height:600px; }
+ .landing-hero { font-size:4rem; }
+ .brand-light { opacity:.7; left:10%; }
+ .signup-card { padding:24px; }
+ .subject-card { padding:20px; }
+}
+@media(max-width:720px) {
+ body { font-size:17px; }
+ .landing { grid-template-columns:minmax(0,1fr); gap:24px; }
+ .landing-copy { padding:32px 24px; min-height:620px; border-radius:22px; }
+ .landing-message { position:relative; }
+ .landing-hero { font-size:clamp(2.7rem,10vw,3.7rem); }
+ .lh-sub { font-size:1.1rem; }
+ .brand-light { left:0; top:160px; opacity:.4; }
+ .landing-form { grid-column:1; grid-row:3; }
+ .landing-facts { grid-column:1; grid-row:2; gap:16px; }
+ .landing-facts li,.landing-facts li:nth-child(2),.landing-facts li:last-child { width:100%; margin:0; padding:24px; }
+ .landing-facts b { font-size:1.35rem; }
+ .subject-grid { grid-template-columns:minmax(0,1fr); }
+ .subject-card { grid-template-columns:minmax(0,1fr); }
+ .subject-card .s-title,.subject-card .s-meta,.subject-card .s-bar { grid-column:1; }
+ .dashboard-head h1,.hero h1 { font-size:2.5rem; }
+ .site-nav .links { gap:20px; }
+ .site-nav .brand { font-size:1.9rem; }
+}

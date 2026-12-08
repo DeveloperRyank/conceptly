@@ -191,7 +191,7 @@ function paintStep() {
     `Step ${step + 1} of ${lesson.steps.length}`;
   document.getElementById("btn-prev").disabled = step === 0;
   const next = document.getElementById("btn-next");
-  next.textContent = step === lesson.steps.length - 1 ? "Finish this question →" : "Next step →";
+  next.textContent = step === lesson.steps.length - 1 ? "Finish this question" : "Next step";
 }
 
 // ---------- the question on screen ----------

@@ -58,10 +58,10 @@
       <option value="fast">fast</option>
     </select>
   </label>
-  <button class="btn ghost" id="btn-prev">← Back a step</button>
+  <button class="btn ghost" id="btn-prev">Back a step</button>
   <span class="step-counter mono" id="step-counter"></span>
   <span class="spacer"></span>
-  <button class="btn" id="btn-next">Next step →</button>
+  <button class="btn" id="btn-next">Next step</button>
 </div>
 
 <div class="wt-decide" id="decide">
@@ -73,7 +73,7 @@
 <div class="rec-card" id="wt-done" style="display:none; margin-top: 18px;">
   <div class="target">{{ icon("cap") }}</div>
   <div class="rec-text">That's the whole paper — every question on it has been walked through, and your concept mastery has been updated as you went.</div>
-  <a class="btn" href="{{ url_for('analytics') }}">See what changed →</a>
+  <a class="btn" href="{{ url_for('analytics') }}">See what changed</a>
 </div>
 
 <script id="questions-data" type="application/json">{{ questions | tojson }}</script>

@@ -5,16 +5,38 @@
 {% block content %}
 <section class="landing">
   <div class="landing-copy">
-  <p class="section-label">Your space to understand</p>
+  <div class="brand-light" aria-hidden="true">
+    <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+      <defs><filter id="light-soft"><feGaussianBlur stdDeviation="22"/></filter><filter id="light-edge"><feGaussianBlur stdDeviation="3"/></filter></defs>
+      <g fill="none" stroke="#FF6B57" filter="url(#light-soft)" opacity=".5">
+        <path d="M330 740C570 510 710 690 815 420S1070 370 1270 40" stroke-width="60"/>
+        <path d="M470 770C690 500 750 690 895 430S1100 320 1250 130" stroke-width="35"/>
+      </g>
+      <g fill="none" stroke="#FF6B57" stroke-width="2" opacity=".65">
+        <path d="M300 740C550 510 700 660 805 410S1050 350 1270 30"/>
+        <path d="M340 740C580 530 730 680 835 430S1080 370 1300 50"/>
+        <path d="M400 740C620 550 770 700 875 450S1120 390 1340 70"/>
+      </g>
+      <g fill="none" stroke="#F4EBDD" filter="url(#light-edge)" opacity=".65">
+        <path d="M350 740C590 520 720 675 825 425S1070 365 1290 45" stroke-width="5"/>
+      </g>
+      <g transform="translate(890 220)" fill="none" stroke="#F4EBDD" stroke-width="1.5" opacity=".6">
+        <path d="M0 0L110 -58L210 0L100 60ZM0 0V124L100 184L210 124V0M100 60V184"/>
+        <ellipse cx="105" cy="62" rx="170" ry="47" transform="rotate(-28 105 62)" stroke="#FF6B57"/>
+      </g>
+    </svg>
+  </div>
+  <div class="landing-message">
+
   <h1 class="landing-hero">
     <span class="lh-quiet">You already know</span>
     <span class="lh-loud">where you lost marks.</span>
   </h1>
 
   <p class="lh-sub">Turn the marks you missed into something you understand. Work through a lesson, practise a question, or bring your own paper.</p>
-  <div class="landing-actions"><a class="btn" href="#signup">Start learning {{ icon("arrow") }}</a><a class="text-link" href="#how-it-works">How it works</a></div>
+  <div class="landing-actions"><a class="btn" href="#signup">Start learning </a><a class="text-link" href="#how-it-works">How it works</a></div>
   <p class="landing-signature">Learn it. Make it yours.</p>
-  </div>
+  </div></div>
   <div class="landing-form">
   {% if notice %}<div class="banner good" role="status">{{ icon("check") }} {{ notice }}</div>{% endif %}
   {% if error %}<div class="banner" role="alert">{{ icon("alert") }} {{ error }}</div>{% endif %}
@@ -75,11 +97,11 @@
 
     <div class="su-foot">
       <button class="btn ghost pill" type="button" id="su-back" data-wiz>
-        {{ icon("chevron", "flip") }} Back</button>
+         Back</button>
       <button class="btn pill" type="button" id="su-next" data-wiz>
-        Continue {{ icon("arrow") }}</button>
+        Continue </button>
       <button class="btn pill wide" type="submit" id="su-done" data-once>
-        Create account {{ icon("arrow") }}
+        Create account
       </button>
     </div>
     <p class="su-terms">
