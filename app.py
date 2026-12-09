@@ -1202,6 +1202,7 @@ def server_error(error):
 
 @app.route("/analytics")
 def analytics():
+    profile.reconcile_concept_history()
     mastery = _topic_rows()
     concept_rows = _concept_rows()
     subs = _subject_stats(curriculum.subjects(current_curriculum()))

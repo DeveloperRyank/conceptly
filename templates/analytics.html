@@ -107,7 +107,7 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="empty">Topic scores cover every answer you have given. Concept-by-concept tracking starts as soon as the questions you answer carry concept tags.</div>
+<div class="empty">Concept mastery comes from marked answers linked to a known concept. Complete a practice question to start tracking.</div>
 {% endif %}
 {% endif %}
 
@@ -183,7 +183,7 @@
     });
   } else {
     document.getElementById("chart-concepts").parentElement.innerHTML =
-      '<div class="empty">No concepts tracked for you yet — this fills in as questions get tagged.</div>';
+      '<div class="empty">No marked concept answers yet. Complete a practice question to start tracking.</div>';
   }
 
   if (D.mastery.length) {

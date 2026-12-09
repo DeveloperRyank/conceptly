@@ -1,0 +1,884 @@
+{
+  "separation_techniques": [
+    {
+      "slug": "distillation",
+      "name": "Simple Distillation"
+    },
+    {
+      "slug": "condenser",
+      "name": "Condenser"
+    },
+    {
+      "slug": "boiling_point",
+      "name": "Boiling Point"
+    },
+    {
+      "slug": "porcelain_chips",
+      "name": "Porcelain Chips"
+    },
+    {
+      "slug": "filtration",
+      "name": "Filtration"
+    },
+    {
+      "slug": "separating_funnel",
+      "name": "Separating Funnel"
+    },
+    {
+      "slug": "immiscible_liquid_separation",
+      "name": "Immiscible liquid separation"
+    },
+    {
+      "slug": "dissolving_filtration_and_crystallisation",
+      "name": "Dissolving filtration and crystallisation"
+    },
+    {
+      "slug": "fractional_distillation",
+      "name": "Fractional distillation"
+    },
+    {
+      "slug": "chromatography_retention_factor",
+      "name": "Chromatography retention factor"
+    },
+    {
+      "slug": "selective_chemical_separation",
+      "name": "Selective chemical separation"
+    },
+    {
+      "slug": "chromatography_applications",
+      "name": "Chromatography applications"
+    },
+    {
+      "slug": "sublimation_separation",
+      "name": "Sublimation separation"
+    }
+  ],
+  "states_of_matter": [
+    {
+      "slug": "states_of_matter",
+      "name": "States of Matter"
+    },
+    {
+      "slug": "particle_spacing_and_compressibility",
+      "name": "Particle spacing and compressibility"
+    },
+    {
+      "slug": "boyles_law",
+      "name": "Boyles law"
+    },
+    {
+      "slug": "charles_law",
+      "name": "Charles law"
+    },
+    {
+      "slug": "diffusion_in_liquids",
+      "name": "Diffusion in liquids"
+    },
+    {
+      "slug": "changes_of_state",
+      "name": "Changes of state"
+    }
+  ],
+  "air_and_combustion": [
+    {
+      "slug": "combustion_conditions",
+      "name": "Combustion Conditions"
+    },
+    {
+      "slug": "products_of_combustion",
+      "name": "Products of Combustion"
+    },
+    {
+      "slug": "carbon_monoxide",
+      "name": "Carbon Monoxide"
+    },
+    {
+      "slug": "composition_of_air",
+      "name": "Composition of air"
+    },
+    {
+      "slug": "complete_combustion",
+      "name": "Complete combustion"
+    },
+    {
+      "slug": "rusting_and_corrosion_prevention",
+      "name": "Rusting and corrosion prevention"
+    }
+  ],
+  "redox_reactions": [
+    {
+      "slug": "hydrogen_reducing_agent",
+      "name": "Hydrogen as a Reducing Agent"
+    },
+    {
+      "slug": "copper_oxide_reduction",
+      "name": "Reduction of Copper(II) Oxide"
+    },
+    {
+      "slug": "reduction_of_metal_oxides",
+      "name": "Reduction of metal oxides"
+    },
+    {
+      "slug": "reduction_equations",
+      "name": "Reduction equations"
+    },
+    {
+      "slug": "acid_base_reaction_hno3",
+      "name": "Reaction with Concentrated Nitric(V) Acid"
+    },
+    {
+      "slug": "carbon_reducing_agent",
+      "name": "Carbon as a Reducing Agent"
+    },
+    {
+      "slug": "oxidation_and_reduction_agents",
+      "name": "Oxidation and reduction agents"
+    },
+    {
+      "slug": "oxidation_numbers",
+      "name": "Oxidation numbers"
+    }
+  ],
+  "industrial_processes": [
+    {
+      "slug": "solvay_process",
+      "name": "Solvay Process"
+    },
+    {
+      "slug": "raw_materials",
+      "name": "Raw Materials"
+    },
+    {
+      "slug": "equations",
+      "name": "Chemical Equations"
+    },
+    {
+      "slug": "industrial_water_supply",
+      "name": "Industrial water supply"
+    },
+    {
+      "slug": "recycling",
+      "name": "Recycling"
+    },
+    {
+      "slug": "fertilizer_production",
+      "name": "Nitrogenous Fertilizer Production"
+    },
+    {
+      "slug": "process_conditions",
+      "name": "Process Conditions"
+    },
+    {
+      "slug": "industrial_applications",
+      "name": "Industrial Applications"
+    },
+    {
+      "slug": "haber_process_conditions",
+      "name": "Haber process conditions"
+    },
+    {
+      "slug": "industrial_recycling",
+      "name": "Industrial recycling"
+    },
+    {
+      "slug": "sulphur_trioxide_absorption",
+      "name": "Sulphur trioxide absorption"
+    }
+  ],
+  "periodicity": [
+    {
+      "slug": "atomic_and_ionic_radii_trends",
+      "name": "Atomic and Ionic Radii Trends"
+    },
+    {
+      "slug": "ionization_energy_and_reactivity_trends",
+      "name": "Ionization Energy and Reactivity Trends"
+    },
+    {
+      "slug": "structure_bonding_and_melting_points",
+      "name": "Structure, Bonding, and Physical Properties"
+    },
+    {
+      "slug": "period_3_oxides_and_chlorides",
+      "name": "Period 3 Oxides, Chlorides, and Reactions"
+    },
+    {
+      "slug": "chemical_bonding_and_compound_formation",
+      "name": "Chemical Bonding and Compound Formation"
+    },
+    {
+      "slug": "oxidation_states_and_chemical_formulas",
+      "name": "Oxidation States and Chemical Formulas"
+    },
+    {
+      "slug": "crystal_lattice_structure",
+      "name": "Crystal lattice structure"
+    },
+    {
+      "slug": "allotropy",
+      "name": "Allotropy"
+    },
+    {
+      "slug": "atomic_radius_trends",
+      "name": "Atomic radius trends"
+    },
+    {
+      "slug": "group_i_reactivity",
+      "name": "Group I reactivity"
+    },
+    {
+      "slug": "ionic_radius",
+      "name": "Ionic radius"
+    }
+  ],
+  "organic_chemistry": [
+    {
+      "slug": "introduction_to_hydrocarbons",
+      "name": "Introduction to Hydrocarbons and Nomenclature"
+    },
+    {
+      "slug": "isomerism",
+      "name": "Isomerism in Hydrocarbons"
+    },
+    {
+      "slug": "soaps_and_detergents",
+      "name": "Soaps and Cleaning Action"
+    },
+    {
+      "slug": "polymers_and_rubber",
+      "name": "Polymers, Vulcanization, and Environmental Effects"
+    },
+    {
+      "slug": "organic_reaction_schemes",
+      "name": "Organic Reaction Schemes and Conversions"
+    },
+    {
+      "slug": "uses_of_organic_compounds",
+      "name": "Uses of organic compounds"
+    },
+    {
+      "slug": "reactions_and_distinguishing_tests",
+      "name": "Reactions and Chemical Tests for Hydrocarbons"
+    },
+    {
+      "slug": "hydrocarbon_homologous_series",
+      "name": "Hydrocarbon homologous series"
+    },
+    {
+      "slug": "tests_for_unsaturation",
+      "name": "Tests for unsaturation"
+    },
+    {
+      "slug": "hydrocarbon_combustion",
+      "name": "Hydrocarbon combustion"
+    }
+  ],
+  "extraction_of_metals": [
+    {
+      "slug": "extraction_of_copper",
+      "name": "Extraction of Copper"
+    },
+    {
+      "slug": "refining_of_copper",
+      "name": "Purification and Refining of Copper"
+    },
+    {
+      "slug": "uses_and_corrosion_of_metals",
+      "name": "Uses and Corrosion of Metals"
+    },
+    {
+      "slug": "extraction_of_sodium",
+      "name": "Extraction of Sodium (Down's Process)"
+    },
+    {
+      "slug": "extraction_of_aluminium",
+      "name": "Extraction of Aluminium (Hall-Héroult Process)"
+    },
+    {
+      "slug": "iron_oxide_reduction",
+      "name": "Iron oxide reduction"
+    },
+    {
+      "slug": "slag_formation",
+      "name": "Slag formation"
+    },
+    {
+      "slug": "extraction_and_reactivity",
+      "name": "Extraction and reactivity"
+    }
+  ],
+  "thermochemistry": [
+    {
+      "slug": "definition_standard_enthalpy",
+      "name": "Definition of Standard Enthalpy"
+    },
+    {
+      "slug": "thermochemical_equations",
+      "name": "Thermochemical Equations"
+    },
+    {
+      "slug": "energy_level_diagrams",
+      "name": "Energy Level Diagrams"
+    },
+    {
+      "slug": "hesss_law",
+      "name": "Hess's Law Calculations"
+    },
+    {
+      "slug": "heat_of_combustion",
+      "name": "Heat of Combustion"
+    },
+    {
+      "slug": "enthalpy_of_neutralisation",
+      "name": "Enthalpy of neutralisation"
+    },
+    {
+      "slug": "heat_of_neutralization",
+      "name": "Heat of Neutralization"
+    },
+    {
+      "slug": "calorimetry",
+      "name": "Calorimetry"
+    },
+    {
+      "slug": "molar_enthalpy_change",
+      "name": "Molar enthalpy change"
+    },
+    {
+      "slug": "catalysis_and_activation_energy",
+      "name": "Catalysis and activation energy"
+    }
+  ],
+  "halogens": [
+    {
+      "slug": "preparation_of_chlorine",
+      "name": "Preparation of Chlorine Gas"
+    },
+    {
+      "slug": "reaction_with_metals",
+      "name": "Reaction with Metals"
+    },
+    {
+      "slug": "reaction_with_alkali",
+      "name": "Reaction with Alkalis"
+    },
+    {
+      "slug": "reaction_with_non_metals",
+      "name": "Reaction with Non-metals"
+    },
+    {
+      "slug": "reaction_with_hydrogen_sulphide",
+      "name": "Reaction with Hydrogen Sulphide"
+    },
+    {
+      "slug": "reaction_with_halides",
+      "name": "Reaction with Halides"
+    },
+    {
+      "slug": "reaction_with_litmus",
+      "name": "Reaction with Litmus"
+    },
+    {
+      "slug": "water_treatment",
+      "name": "Water Treatment"
+    },
+    {
+      "slug": "chlorine_water_treatment",
+      "name": "Chlorine water treatment"
+    },
+    {
+      "slug": "removal_of_chlorine",
+      "name": "Removal of Chlorine"
+    },
+    {
+      "slug": "halogen_displacement",
+      "name": "Halogen displacement"
+    },
+    {
+      "slug": "chlorine_bleaching",
+      "name": "Chlorine bleaching"
+    },
+    {
+      "slug": "tests_for_halide_ions",
+      "name": "Tests for halide ions"
+    }
+  ],
+  "electrochemistry": [
+    {
+      "slug": "electrolysis_of_solutions",
+      "name": "Electrolysis of Solutions"
+    },
+    {
+      "slug": "faradays_laws_and_calculations",
+      "name": "Faraday's Laws and Quantitative Electrolysis"
+    },
+    {
+      "slug": "electrochemical_cells",
+      "name": "Electrochemical Cells and Notation"
+    },
+    {
+      "slug": "standard_electrode_potentials",
+      "name": "Standard Electrode Potentials"
+    },
+    {
+      "slug": "applications_of_electrochemical_cells",
+      "name": "Applications of Potentials and Corrosion"
+    },
+    {
+      "slug": "electrical_conduction_in_substances",
+      "name": "Electrical Conduction in Substances"
+    },
+    {
+      "slug": "applications_of_electrolysis",
+      "name": "Applications of Electrolysis"
+    },
+    {
+      "slug": "electrochemical_cell_reactions",
+      "name": "Electrochemical cell reactions"
+    },
+    {
+      "slug": "electron_flow_in_cells",
+      "name": "Electron flow in cells"
+    },
+    {
+      "slug": "salt_bridges",
+      "name": "Salt bridges"
+    }
+  ],
+  "reaction_kinetics": [
+    {
+      "slug": "factors_affecting_rate",
+      "name": "Factors Affecting Rate"
+    },
+    {
+      "slug": "reaction_equations",
+      "name": "Reaction Equations"
+    },
+    {
+      "slug": "excess_reagent_purpose",
+      "name": "Excess Reagent Purpose"
+    },
+    {
+      "slug": "graphing_experimental_data",
+      "name": "Graphing Experimental Data"
+    },
+    {
+      "slug": "rate_calculation_from_graph",
+      "name": "Rate Calculation from Graph"
+    },
+    {
+      "slug": "average_vs_instantaneous_rate",
+      "name": "Average vs Instantaneous Rate"
+    },
+    {
+      "slug": "grahams_law_diffusion",
+      "name": "Graham's Law of Diffusion"
+    },
+    {
+      "slug": "surface_area_and_reaction_rate",
+      "name": "Surface area and reaction rate"
+    },
+    {
+      "slug": "average_reaction_rate",
+      "name": "Average reaction rate"
+    },
+    {
+      "slug": "temperature_and_collision_theory",
+      "name": "Temperature and collision theory"
+    }
+  ],
+  "laboratory_techniques": [
+    {
+      "slug": "apparatus_identification",
+      "name": "Apparatus Identification"
+    },
+    {
+      "slug": "flame_types",
+      "name": "Flame Types"
+    },
+    {
+      "slug": "gas_collection",
+      "name": "Gas Collection"
+    },
+    {
+      "slug": "oxygen_percentage",
+      "name": "Oxygen Percentage in Air"
+    },
+    {
+      "slug": "experimental_setup_errors",
+      "name": "Experimental setup errors"
+    },
+    {
+      "slug": "experiment_modification",
+      "name": "Experiment Modification"
+    },
+    {
+      "slug": "parallax_error",
+      "name": "Parallax error"
+    },
+    {
+      "slug": "burette_readings",
+      "name": "Burette readings"
+    },
+    {
+      "slug": "laboratory_safety",
+      "name": "Laboratory safety"
+    },
+    {
+      "slug": "bunsen_burner_safety",
+      "name": "Bunsen burner safety"
+    },
+    {
+      "slug": "bunsen_burner_flames",
+      "name": "Bunsen burner flames"
+    }
+  ],
+  "atomic_structure": [
+    {
+      "slug": "atomic_number",
+      "name": "Atomic Number"
+    },
+    {
+      "slug": "relative_atomic_mass",
+      "name": "Relative atomic mass"
+    },
+    {
+      "slug": "subatomic_particle_counts",
+      "name": "Subatomic particle counts"
+    },
+    {
+      "slug": "electron_arrangements",
+      "name": "Electron arrangements"
+    }
+  ],
+  "acids_bases_salts": [
+    {
+      "slug": "acid_base_properties",
+      "name": "Acid and Base Properties"
+    },
+    {
+      "slug": "indicator_preparation",
+      "name": "Indicator Preparation"
+    },
+    {
+      "slug": "gas_preparation_drying",
+      "name": "Gas Preparation and Drying"
+    },
+    {
+      "slug": "salt_preparation",
+      "name": "Salt Preparation"
+    },
+    {
+      "slug": "acid_base_indicators",
+      "name": "Acid-base indicators"
+    },
+    {
+      "slug": "neutralization_reactions",
+      "name": "Neutralization Reactions"
+    },
+    {
+      "slug": "salt_preparation_by_crystallisation",
+      "name": "Salt preparation by crystallisation"
+    },
+    {
+      "slug": "precipitation_equations",
+      "name": "Precipitation equations"
+    },
+    {
+      "slug": "salt_preparation_by_titration",
+      "name": "Salt preparation by titration"
+    }
+  ],
+  "mole_concept": [
+    {
+      "slug": "percentage_composition",
+      "name": "Percentage Composition"
+    },
+    {
+      "slug": "fertilizer_chemistry",
+      "name": "Fertilizer Chemistry"
+    },
+    {
+      "slug": "acid_base_titration",
+      "name": "Acid-Base Titration"
+    },
+    {
+      "slug": "gas_volume_mass",
+      "name": "Gas Volume and Mass"
+    },
+    {
+      "slug": "mass_and_moles",
+      "name": "Mass and moles"
+    },
+    {
+      "slug": "solution_concentration_and_moles",
+      "name": "Solution concentration and moles"
+    },
+    {
+      "slug": "reaction_stoichiometry",
+      "name": "Reaction stoichiometry"
+    }
+  ],
+  "hard_water": [
+    {
+      "slug": "water_quality_assessment",
+      "name": "Water Quality Assessment"
+    },
+    {
+      "slug": "soap_lathering_test",
+      "name": "Soap Lathering Test"
+    },
+    {
+      "slug": "temporary_hardness",
+      "name": "Temporary Hardness"
+    },
+    {
+      "slug": "causes_of_water_hardness",
+      "name": "Causes of water hardness"
+    },
+    {
+      "slug": "temporary_hardness_removal",
+      "name": "Temporary hardness removal"
+    },
+    {
+      "slug": "precipitation_water_softening",
+      "name": "Precipitation water softening"
+    },
+    {
+      "slug": "hydrogencarbonate_decomposition",
+      "name": "Hydrogencarbonate decomposition"
+    }
+  ],
+  "solutions_and_solubility": [
+    {
+      "slug": "definition_of_solubility",
+      "name": "Definition Of Solubility"
+    },
+    {
+      "slug": "solubility_graph_interpretation",
+      "name": "Solubility Graph Interpretation"
+    },
+    {
+      "slug": "crystallisation_on_cooling",
+      "name": "Crystallisation On Cooling"
+    },
+    {
+      "slug": "molar_concentration_calculations",
+      "name": "Molar Concentration Calculations"
+    },
+    {
+      "slug": "solubility_and_crystallisation",
+      "name": "Solubility and crystallisation"
+    },
+    {
+      "slug": "dilution_calculations",
+      "name": "Dilution calculations"
+    },
+    {
+      "slug": "concentration_unit_conversion",
+      "name": "Concentration unit conversion"
+    }
+  ],
+  "introduction_to_chemistry": [
+    {
+      "slug": "physical_and_chemical_changes",
+      "name": "Physical and chemical changes"
+    },
+    {
+      "slug": "bunsen_burner_combustion",
+      "name": "Bunsen burner combustion"
+    },
+    {
+      "slug": "volumetric_apparatus",
+      "name": "Volumetric apparatus"
+    },
+    {
+      "slug": "drugs_and_substance_abuse",
+      "name": "Drugs and substance abuse"
+    },
+    {
+      "slug": "bunsen_burner_flames",
+      "name": "Bunsen burner flames"
+    }
+  ],
+  "classification_of_substances": [
+    {
+      "slug": "elements_compounds_and_mixtures",
+      "name": "Elements compounds and mixtures"
+    },
+    {
+      "slug": "purity_and_melting_point",
+      "name": "Purity and melting point"
+    },
+    {
+      "slug": "paper_chromatography",
+      "name": "Paper chromatography"
+    },
+    {
+      "slug": "chemical_identification_tests",
+      "name": "Chemical identification tests"
+    },
+    {
+      "slug": "physical_and_chemical_changes",
+      "name": "Physical and chemical changes"
+    },
+    {
+      "slug": "tests_of_purity",
+      "name": "Tests of purity"
+    }
+  ],
+  "acids_bases_indicators": [
+    {
+      "slug": "bases_and_alkalis",
+      "name": "Bases and alkalis"
+    },
+    {
+      "slug": "acid_strength_and_concentration",
+      "name": "Acid strength and concentration"
+    },
+    {
+      "slug": "neutralisation_equations",
+      "name": "Neutralisation equations"
+    }
+  ],
+  "water_and_hydrogen": [
+    {
+      "slug": "tests_for_water",
+      "name": "Tests for water"
+    },
+    {
+      "slug": "preparation_of_hydrogen",
+      "name": "Preparation of hydrogen"
+    },
+    {
+      "slug": "gas_collection_methods",
+      "name": "Gas collection methods"
+    }
+  ],
+  "periodic_table": [
+    {
+      "slug": "electron_arrangements_and_periodic_position",
+      "name": "Electron arrangements and periodic position"
+    },
+    {
+      "slug": "ion_formation",
+      "name": "Ion formation"
+    },
+    {
+      "slug": "noble_gas_stability",
+      "name": "Noble gas stability"
+    }
+  ],
+  "chemical_bonding": [
+    {
+      "slug": "electrical_conduction_and_ionic_bonding",
+      "name": "Electrical conduction and ionic bonding"
+    },
+    {
+      "slug": "covalent_structures",
+      "name": "Covalent structures"
+    },
+    {
+      "slug": "molecular_shapes",
+      "name": "Molecular shapes"
+    }
+  ],
+  "electrolysis": [
+    {
+      "slug": "electrode_half_equations",
+      "name": "Electrode half-equations"
+    },
+    {
+      "slug": "electrolysis_with_reactive_electrodes",
+      "name": "Electrolysis with reactive electrodes"
+    }
+  ],
+  "chemical_equilibrium": [
+    {
+      "slug": "dynamic_equilibrium",
+      "name": "Dynamic equilibrium"
+    },
+    {
+      "slug": "pressure_and_equilibrium",
+      "name": "Pressure and equilibrium"
+    },
+    {
+      "slug": "catalysts_and_equilibrium",
+      "name": "Catalysts and equilibrium"
+    }
+  ],
+  "nitrogen": [
+    {
+      "slug": "ammonia_synthesis",
+      "name": "Ammonia synthesis"
+    },
+    {
+      "slug": "tests_for_ammonia",
+      "name": "Tests for ammonia"
+    },
+    {
+      "slug": "reactions_of_ammonium_salts",
+      "name": "Reactions of ammonium salts"
+    }
+  ],
+  "sulphur": [
+    {
+      "slug": "combustion_of_sulphur",
+      "name": "Combustion of sulphur"
+    },
+    {
+      "slug": "contact_process_catalyst",
+      "name": "Contact process catalyst"
+    },
+    {
+      "slug": "tests_for_sulphate_ions",
+      "name": "Tests for sulphate ions"
+    }
+  ],
+  "crude_oil": [
+    {
+      "slug": "crude_oil_fractional_distillation",
+      "name": "Crude oil fractional distillation"
+    },
+    {
+      "slug": "cracking_hydrocarbons",
+      "name": "Cracking hydrocarbons"
+    },
+    {
+      "slug": "properties_of_oil_fractions",
+      "name": "Properties of oil fractions"
+    }
+  ],
+  "organic_chemistry_2": [
+    {
+      "slug": "fermentation",
+      "name": "Fermentation"
+    },
+    {
+      "slug": "carboxylic_acid_reactions",
+      "name": "Carboxylic acid reactions"
+    },
+    {
+      "slug": "esterification",
+      "name": "Esterification"
+    },
+    {
+      "slug": "addition_polymerisation",
+      "name": "Addition polymerisation"
+    }
+  ],
+  "radioactivity": [
+    {
+      "slug": "half_life_calculations",
+      "name": "Half-life calculations"
+    },
+    {
+      "slug": "alpha_decay",
+      "name": "Alpha decay"
+    },
+    {
+      "slug": "background_radiation_correction",
+      "name": "Background radiation correction"
+    }
+  ]
+}

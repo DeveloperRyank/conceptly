@@ -4,6 +4,7 @@ Booklet selections are deliberately partial. Missing visual/table context, ambig
 matches, incorrect answer blocks, duplicates and Paper Two practicals are withheld.
 Original practice supplements topic coverage; it is not described as past-paper content.
 """
+import hashlib
 import argparse
 import csv
 import io
@@ -17,6 +18,7 @@ import curriculum
 
 
 def outputs():
+    tags = json.loads((ROOT / 'tools/content/concept_tags.json').read_text())
     for subject in ('chemistry', 'computer', 'mathematics'):
         content = json.loads((ROOT / 'tools/content' / f'{subject}.json').read_text())
         topics = curriculum.get_subject(subject)['topics']
@@ -46,6 +48,7 @@ def outputs():
             if row['question'] in seen:
                 raise ValueError('Duplicate question: ' + row['question'])
             seen.add(row['question'])
+            row['concept'] = tags[subject][hashlib.sha1(row['question'].encode()).hexdigest()[:16]]
             w.writerow({k:row.get(k,'') for k in fields})
         yield ROOT / 'data' / subject / 'questions.csv', buf.getvalue()
 

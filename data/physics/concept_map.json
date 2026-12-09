@@ -1,0 +1,286 @@
+{
+  "intro_to_physics": [
+    {
+      "slug": "physical_quantities_and_instruments",
+      "name": "Physical quantities and instruments"
+    }
+  ],
+  "measurement_i": [
+    {
+      "slug": "density_and_unit_conversion",
+      "name": "Density and unit conversion"
+    }
+  ],
+  "forces": [
+    {
+      "slug": "balanced_forces",
+      "name": "Balanced forces"
+    }
+  ],
+  "pressure": [
+    {
+      "slug": "pressure_force_and_area",
+      "name": "Pressure force and area"
+    }
+  ],
+  "particulate_nature_of_matter": [
+    {
+      "slug": "diffusion",
+      "name": "Diffusion"
+    }
+  ],
+  "thermal_expansion": [
+    {
+      "slug": "applications_of_thermal_expansion",
+      "name": "Applications of thermal expansion"
+    }
+  ],
+  "heat_transfer": [
+    {
+      "slug": "convection",
+      "name": "Convection"
+    }
+  ],
+  "rectilinear_propagation": [
+    {
+      "slug": "law_of_reflection",
+      "name": "Law of reflection"
+    }
+  ],
+  "electrostatics_i": [
+    {
+      "slug": "electrostatic_induction",
+      "name": "Electrostatic induction"
+    }
+  ],
+  "cells_and_simple_circuits": [
+    {
+      "slug": "circuit_measurement_connections",
+      "name": "Circuit measurement connections"
+    }
+  ],
+  "magnetism": [
+    {
+      "slug": "magnetic_field_patterns",
+      "name": "Magnetic field patterns"
+    }
+  ],
+  "measurement_ii": [
+    {
+      "slug": "zero_error_correction",
+      "name": "Zero error correction"
+    }
+  ],
+  "turning_effect_of_a_force": [
+    {
+      "slug": "moments_of_forces",
+      "name": "Moments of forces"
+    }
+  ],
+  "equilibrium_and_centre_of_gravity": [
+    {
+      "slug": "stability_and_centre_of_gravity",
+      "name": "Stability and centre of gravity"
+    }
+  ],
+  "reflection_at_curved_surfaces": [
+    {
+      "slug": "concave_mirror_ray_diagrams",
+      "name": "Concave mirror ray diagrams"
+    }
+  ],
+  "magnetic_effect_of_current": [
+    {
+      "slug": "magnetic_field_of_a_current",
+      "name": "Magnetic field of a current"
+    }
+  ],
+  "hookes_law": [
+    {
+      "slug": "spring_constant",
+      "name": "Spring constant"
+    }
+  ],
+  "waves_i": [
+    {
+      "slug": "transverse_wave_properties",
+      "name": "Transverse wave properties"
+    }
+  ],
+  "sound": [
+    {
+      "slug": "echo_distance",
+      "name": "Echo distance"
+    }
+  ],
+  "fluid_flow": [
+    {
+      "slug": "continuity_of_fluid_flow",
+      "name": "Continuity of fluid flow"
+    }
+  ],
+  "linear_motion": [
+    {
+      "slug": "uniform_acceleration",
+      "name": "Uniform acceleration"
+    }
+  ],
+  "refraction_of_light": [
+    {
+      "slug": "snells_law",
+      "name": "Snells law"
+    }
+  ],
+  "newtons_laws": [
+    {
+      "slug": "force_mass_and_acceleration",
+      "name": "Force mass and acceleration"
+    }
+  ],
+  "energy_work_power_machines": [
+    {
+      "slug": "machine_efficiency",
+      "name": "Machine efficiency"
+    }
+  ],
+  "current_electricity": [
+    {
+      "slug": "parallel_resistance_and_ohms_law",
+      "name": "Parallel resistance and Ohms law"
+    }
+  ],
+  "waves_ii": [
+    {
+      "slug": "diffraction",
+      "name": "Diffraction"
+    },
+    {
+      "slug": "wave_speed_frequency_and_wavelength",
+      "name": "Wave speed frequency and wavelength"
+    },
+    {
+      "slug": "refraction_of_waves",
+      "name": "Refraction of waves"
+    },
+    {
+      "slug": "standing_waves",
+      "name": "Standing waves"
+    },
+    {
+      "slug": "interference_and_path_difference",
+      "name": "Interference and path difference"
+    }
+  ],
+  "electrostatics_ii": [
+    {
+      "slug": "factors_affecting_capacitance",
+      "name": "Factors affecting capacitance"
+    }
+  ],
+  "heating_effect_of_current": [
+    {
+      "slug": "electrical_heating_energy",
+      "name": "Electrical heating energy"
+    }
+  ],
+  "quantity_of_heat": [
+    {
+      "slug": "specific_heat_capacity",
+      "name": "Specific heat capacity"
+    }
+  ],
+  "gas_laws": [
+    {
+      "slug": "boyles_law",
+      "name": "Boyles law"
+    }
+  ],
+  "thin_lenses": [
+    {
+      "slug": "lens_formula_and_magnification",
+      "name": "Lens formula and magnification"
+    }
+  ],
+  "uniform_circular_motion": [
+    {
+      "slug": "centripetal_force",
+      "name": "Centripetal force"
+    }
+  ],
+  "floating_and_sinking": [
+    {
+      "slug": "upthrust",
+      "name": "Upthrust"
+    }
+  ],
+  "electromagnetic_spectrum": [
+    {
+      "slug": "spectrum_frequency_order",
+      "name": "Spectrum frequency order"
+    }
+  ],
+  "electromagnetic_induction": [
+    {
+      "slug": "induced_electromotive_force",
+      "name": "Induced electromotive force"
+    }
+  ],
+  "mains_electricity": [
+    {
+      "slug": "appliance_current_and_fuse_selection",
+      "name": "Appliance current and fuse selection"
+    }
+  ],
+  "cathode_rays": [
+    {
+      "slug": "properties_of_cathode_rays",
+      "name": "Properties of cathode rays"
+    }
+  ],
+  "x_rays": [
+    {
+      "slug": "x_ray_shielding",
+      "name": "X-ray shielding"
+    }
+  ],
+  "photoelectric_effect": [
+    {
+      "slug": "photoelectric_energy_equation",
+      "name": "Photoelectric energy equation"
+    }
+  ],
+  "radioactivity": [
+    {
+      "slug": "half_life_calculations",
+      "name": "Half-life calculations"
+    }
+  ],
+  "electronics": [
+    {
+      "slug": "diode_rectification",
+      "name": "Diode rectification"
+    }
+  ],
+  "capacitors": [
+    {
+      "slug": "capacitor_charge",
+      "name": "Capacitor charge"
+    },
+    {
+      "slug": "capacitor_charge_and_energy",
+      "name": "Capacitor charge and energy"
+    },
+    {
+      "slug": "capacitors_in_parallel",
+      "name": "Capacitors in parallel"
+    },
+    {
+      "slug": "capacitors_in_series",
+      "name": "Capacitors in series"
+    },
+    {
+      "slug": "capacitor_discharge_energy",
+      "name": "Capacitor discharge energy"
+    }
+  ]
+}

@@ -66,7 +66,7 @@ class TeachingTests(unittest.TestCase):
     def test_04_no_nan_mcq_keys(self):
         for subject in ('chemistry','computer','mathematics'):
             for row in classifier.questions_for_topic(subject,curriculum.topics(subject)[0]['slug']):
-                self.assertIsNone(row['key']);self.assertIsNone(row['concept']);self.assertEqual(row['options'],[])
+                self.assertIsNone(row['key']);self.assertTrue(row['concept']);self.assertEqual(row['options'],[])
     def test_05_evidence_isolated(self):
         self.record(question='isolation',sid=self.b)
         self.assertNotIn('isolation',[r['question'] for r in profile.lesson_evidence('mathematics','numbers',self.a,10)])

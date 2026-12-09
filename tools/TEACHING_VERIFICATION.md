@@ -106,3 +106,21 @@ foundations and corrected discharge wording produced a final compiled 1,356-word
 lesson. Those actual lesson scripts passed Chrome playback checks at 1280 and
 390 px. Native schema enforces the exact reference question and response shape;
 local validators continue to enforce depth, complete questions and playability.
+
+## Concept tracking repair
+
+All 443 live Chemistry, Mathematics, Physics and Computer Studies bank questions now
+carry explicit concept tags and matching concept names. The 163 Chemistry tags already
+marked approved are retained; the remaining bank questions have explicit learning-target
+assignments. `tools/content/concept_tags.json` is the source for reproducible question
+bank generation. Question text and reference answers were not changed.
+
+Opening Progress repairs this student's previously untagged answers only when their
+question and topic match the live bank (case/whitespace normalization only). Each affected
+concept is replayed in timestamp/id order, including newer tagged answers, in one locked
+transaction. Repeated visits do not count the evidence again. Unknown questions stay
+untagged, and viewing lessons never fabricates assessed mastery.
+
+Regression coverage: complete bank coverage, trusted server tags, actual grading-to-
+analytics flow, chronological replay, concurrent repair, account isolation, and rollback
+on failure. Tests use disposable databases; no production student history was used.

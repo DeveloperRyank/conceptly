@@ -1,0 +1,194 @@
+{
+  "intro_computers": [
+    {
+      "slug": "data_and_information",
+      "name": "Data and information"
+    },
+    {
+      "slug": "computer_characteristics",
+      "name": "Computer characteristics"
+    },
+    {
+      "slug": "power_protection_and_data_loss",
+      "name": "Power protection and data loss"
+    },
+    {
+      "slug": "computer_laboratory_ergonomics",
+      "name": "Computer laboratory ergonomics"
+    }
+  ],
+  "hardware": [
+    {
+      "slug": "cpu_components",
+      "name": "CPU components"
+    },
+    {
+      "slug": "memory_and_secondary_storage",
+      "name": "Memory and secondary storage"
+    },
+    {
+      "slug": "input_devices_and_optical_character_recognition",
+      "name": "Input devices and optical character recognition"
+    },
+    {
+      "slug": "output_devices",
+      "name": "Output devices"
+    }
+  ],
+  "software": [
+    {
+      "slug": "system_and_application_software",
+      "name": "System and application software"
+    },
+    {
+      "slug": "operating_system_multitasking",
+      "name": "Operating system multitasking"
+    },
+    {
+      "slug": "software_licensing",
+      "name": "Software licensing"
+    },
+    {
+      "slug": "language_translators",
+      "name": "Language translators"
+    },
+    {
+      "slug": "types_of_system_software",
+      "name": "Types of system software"
+    },
+    {
+      "slug": "operating_system_resource_management",
+      "name": "Operating system resource management"
+    },
+    {
+      "slug": "multi_user_and_multitasking_systems",
+      "name": "Multi-user and multitasking systems"
+    }
+  ],
+  "data_processing": [
+    {
+      "slug": "data_validation_and_verification",
+      "name": "Data validation and verification"
+    },
+    {
+      "slug": "spreadsheet_cell_references",
+      "name": "Spreadsheet cell references"
+    },
+    {
+      "slug": "sorting_and_filtering",
+      "name": "Sorting and filtering"
+    },
+    {
+      "slug": "text_and_word_wrapping",
+      "name": "Text and word wrapping"
+    },
+    {
+      "slug": "paragraph_indentation",
+      "name": "Paragraph indentation"
+    },
+    {
+      "slug": "spreadsheet_functions",
+      "name": "Spreadsheet functions"
+    }
+  ],
+  "programming": [
+    {
+      "slug": "selection_in_algorithms",
+      "name": "Selection in algorithms"
+    },
+    {
+      "slug": "iteration_and_accumulators",
+      "name": "Iteration and accumulators"
+    },
+    {
+      "slug": "modular_programming",
+      "name": "Modular programming"
+    },
+    {
+      "slug": "generations_of_programming_languages",
+      "name": "Generations of programming languages"
+    },
+    {
+      "slug": "system_changeover_methods",
+      "name": "System changeover methods"
+    }
+  ],
+  "databases": [
+    {
+      "slug": "fields_and_records",
+      "name": "Fields and records"
+    },
+    {
+      "slug": "primary_keys",
+      "name": "Primary keys"
+    },
+    {
+      "slug": "foreign_keys",
+      "name": "Foreign keys"
+    }
+  ],
+  "networking": [
+    {
+      "slug": "network_scope",
+      "name": "Network scope"
+    },
+    {
+      "slug": "network_devices",
+      "name": "Network devices"
+    },
+    {
+      "slug": "network_topologies",
+      "name": "Network topologies"
+    },
+    {
+      "slug": "network_interfaces",
+      "name": "Network interfaces"
+    }
+  ],
+  "internet": [
+    {
+      "slug": "browsers_and_search_engines",
+      "name": "Browsers and search engines"
+    },
+    {
+      "slug": "domain_name_resolution",
+      "name": "Domain name resolution"
+    },
+    {
+      "slug": "data_transfer_directions",
+      "name": "Data transfer directions"
+    },
+    {
+      "slug": "internet_terminology",
+      "name": "Internet terminology"
+    }
+  ],
+  "security": [
+    {
+      "slug": "information_security_goals",
+      "name": "Information security goals"
+    },
+    {
+      "slug": "backup_and_recovery",
+      "name": "Backup and recovery"
+    },
+    {
+      "slug": "phishing_prevention",
+      "name": "Phishing prevention"
+    }
+  ],
+  "ethics": [
+    {
+      "slug": "copyright_and_attribution",
+      "name": "Copyright and attribution"
+    },
+    {
+      "slug": "data_privacy",
+      "name": "Data privacy"
+    },
+    {
+      "slug": "social_effects_of_ict",
+      "name": "Social effects of ICT"
+    }
+  ]
+}

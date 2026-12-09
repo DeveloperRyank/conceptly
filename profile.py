@@ -526,6 +526,70 @@ def _mastery_update(c, sid, key, concept, correct, error_type):
     return p
 
 
+def _lock_tracking(c, sid):
+    # Serialize history writes and repairs for this student. Both updates commit together.
+    if PG:
+        c.execute("SELECT id FROM students WHERE id = ? FOR UPDATE", (sid,)).fetchone()
+    else:
+        c.execute("BEGIN IMMEDIATE")
+
+
+def reconcile_concept_history(sid=None):
+    """Recover tags only for exact bank questions; replay affected concepts chronologically.
+
+    Called when opening Progress. Repeat visits are no-ops. Neither unknown questions
+    nor lesson views are treated as assessment evidence.
+    """
+    sid = _sid(sid)
+    if not sid:
+        return 0
+    import classifier
+    import curriculum
+    def normal(text):
+        return " ".join(str(text or "").split()).casefold()
+    with _conn() as c:
+        _lock_tracking(c, sid)
+        rows = c.execute("SELECT id, topic, question FROM history WHERE student_id = ? "
+                         "AND (concept IS NULL OR concept = '') ORDER BY ts, id", (sid,)).fetchall()
+        if not rows:
+            return 0
+        banks = {}
+        affected = set()
+        repaired = 0
+        for row in rows:
+            subject, topic = _split(row["topic"])
+            topic = curriculum.canonical_topic(topic)
+            if subject not in banks:
+                df = classifier.load_subject(subject)
+                bank = {}
+                for q in ([] if df is None else df.to_dict("records")):
+                    key = (q["topic"], normal(q["question"]))
+                    # Conflicting tags must not be guessed.
+                    if key in bank and bank[key] != q.get("concept"):
+                        bank[key] = None
+                    else:
+                        bank[key] = q.get("concept")
+                banks[subject] = bank
+            concept = banks[subject].get((topic, normal(row["question"])))
+            if not concept:
+                continue
+            c.execute("UPDATE history SET concept = ? WHERE id = ? AND student_id = ?",
+                      (concept, row["id"], sid))
+            affected.add((row["topic"], concept)); repaired += 1
+        for key, concept in affected:
+            # New tagged answers may already exist: replay all observations, never append
+            # old evidence after a newer answer or count an observation twice.
+            c.execute("DELETE FROM concept_mastery WHERE student_id = ? AND topic = ? AND concept = ?",
+                      (sid, key, concept))
+            c.execute("DELETE FROM error_tally WHERE student_id = ? AND topic = ? AND concept = ?",
+                      (sid, key, concept))
+            evidence = c.execute("SELECT correct, error_type FROM history WHERE student_id = ? "
+                                 "AND topic = ? AND concept = ? ORDER BY ts, id", (sid, key, concept)).fetchall()
+            for answer in evidence:
+                _mastery_update(c, sid, key, concept, bool(answer["correct"]), answer["error_type"])
+    return repaired
+
+
 def record_answer(subject, topic, correct, error_type=None, concept=None,
                   question="", answer="", feedback="", sid=None):
     """One graded answer. Updates BKT for exactly (topic, concept).
@@ -537,10 +601,10 @@ def record_answer(subject, topic, correct, error_type=None, concept=None,
     key = _key(subject, topic)
     correct = bool(correct)
     p = None
-    if concept:
-        with _conn() as c:
-            p = _mastery_update(c, sid, key, concept, correct, error_type)
     with _conn() as c:
+        _lock_tracking(c, sid)
+        if concept:
+            p = _mastery_update(c, sid, key, concept, correct, error_type)
         c.execute(
             "INSERT INTO history (student_id, ts, topic, concept, question, answer, correct, error_type, feedback) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
