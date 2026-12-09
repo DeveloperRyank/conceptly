@@ -47,6 +47,18 @@ def main():
                         assert page.locator('.learning-profile,#keyword-listen,#lesson-explore').count()==0
                         assert page.evaluate('window.__recognitions.length')==1
                         assert page.evaluate('SPEEDS.normal')==1.25
+                        assert page.evaluate('wb.o.size') == (50 if width < 720 else 32)
+                        page.locator('#btn-fullscreen').click()
+                        page.wait_for_function("document.querySelector('#btn-fullscreen').getAttribute('aria-pressed') === 'true'")
+                        assert page.locator('#btn-ask').is_visible()
+                        page.locator('#btn-fullscreen').click()
+                        page.wait_for_function("document.querySelector('#btn-fullscreen').getAttribute('aria-pressed') === 'false'")
+                        page.evaluate("document.getElementById('lesson-stage').requestFullscreen = undefined")
+                        page.locator('#btn-fullscreen').click()
+                        assert page.locator('.expanded-lesson').count()==1
+                        page.keyboard.press('Escape')
+                        assert page.locator('.expanded-lesson').count()==0
+
                         assert page.evaluate('lesson.steps.some(o=>o.name==="cuboid3d")')
                         assert page.evaluate('beats.length===lesson.steps.filter(o=>o.op==="say").length')
                         page.evaluate('seekTo(plan.scenes[0].t1-.01,false)')

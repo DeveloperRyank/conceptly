@@ -28,3 +28,7 @@ Prioritize the second luminous reference: substantial left-aligned typography, a
 ## Subjects and typography
 
 Keep the subjects page task-focused: one short guide sentence, a curriculum picker and prominent available subjects. Put upcoming subjects in a closed disclosure. Keep scores, recommendations and detailed progress on the Progress page. Use a subtle coral light behind key headings, not bright outlines or busy decoration. Motion should be brief, purposeful and disabled for reduced-motion preferences.
+
+## Lesson and navigation refinements
+
+Use compact, evenly aligned subject cards. Curriculum changes save immediately without an Apply button. Navbar links have restrained inset active states and comfortable gaps. Sign-up and sign-in headline first lines use cream and second lines coral with a subtle glow. The lesson loading state uses animated flask and atom line art (static for reduced-motion users). Fullscreen must retain lesson controls and provide an exit.

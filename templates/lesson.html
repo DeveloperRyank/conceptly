@@ -5,11 +5,23 @@
 <div class="lesson-head">
   <h1>{{ name }}</h1>
 </div>
+<div class="lesson-stage" id="lesson-stage">
 <div class="player">
   <div class="board-wrap">
     <svg data-preparing id="board" role="img" aria-label="The whiteboard, written as the lesson plays"></svg>
     <div class="overlay" id="loading" role="status">
       <div class="load-board">
+        <svg class="science-loader" viewBox="0 0 320 120" aria-hidden="true">
+          <g class="loader-flask" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M48 20h28M54 20v28L30 94q-5 10 8 10h48q13 0 8-10L70 48V20"/>
+            <path class="flask-liquid" d="M40 80q12-8 23 0t22 0"/>
+            <circle class="flask-bubble" cx="58" cy="66" r="3"/><circle class="flask-bubble second" cx="70" cy="88" r="2"/>
+          </g>
+          <g class="loader-atom" transform="translate(235 62)" fill="none" stroke="currentColor" stroke-width="2">
+            <g class="atom-orbits"><ellipse rx="49" ry="18"/><ellipse rx="49" ry="18" transform="rotate(60)"/><ellipse rx="49" ry="18" transform="rotate(120)"/></g>
+            <circle r="5" fill="currentColor" stroke="none"/>
+          </g>
+        </svg>
         <div class="load-title" id="load-title">Drawing your lesson…</div>
 
 
@@ -45,6 +57,7 @@
     </label>
     <button class="btn warn" id="btn-ask">{{ icon("hand") }} Ask a question</button>
     <button class="btn ghost small" id="btn-replay">{{ icon("restart") }} Replay</button>
+    <button class="btn ghost small" id="btn-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
     <span class="spacer"></span>
     <button class="btn ghost small" id="btn-regenerate">↻ Redraw lesson</button>
   </div>
@@ -100,6 +113,8 @@
 </div>
 
 <div class="tutor-card" id="tutor-card" style="display: none;"></div>
+
+</div>
 
 <script id="lesson-data" type="application/json">{{ lesson | tojson }}</script>
 <script nonce="{{ csp_nonce() }}">

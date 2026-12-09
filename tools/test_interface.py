@@ -45,6 +45,11 @@ def main():
                         check('/sign-in','signin')
                         ctx.add_cookies([{'name':'session','value':cookie,'url':base}])
                         for route,name in [('/','subjects'),('/subject/chemistry','syllabus'),('/upload','upload'),('/analytics','progress'),('/account','account'),('/quiz','quiz'),('/exam/physics/pressure','exam'),('/lesson/mathematics/volume_area','lesson'),('/privacy','privacy'),('/terms','terms')]:check(route,name)
+                        page.goto(base+'/')
+                        with page.expect_navigation():page.locator('#study-curriculum').select_option('sat')
+                        assert page.locator('#study-curriculum').input_value()=='sat'
+                        with page.expect_navigation():page.locator('#study-curriculum').select_option('kcse')
+                        assert page.locator('#study-curriculum').input_value()=='kcse'
                         page.goto(base+'/subject/chemistry');page.locator('#tp-q').fill('atom');assert page.locator('.topic-row:visible').count()==1
                         assert 'Atom' in page.locator('.topic-row:visible').inner_text()
                         page.locator('#tp-q').fill('zzzznomatch');assert page.locator('.topic-row:visible').count()==0;assert page.locator('.tp-none').is_visible()

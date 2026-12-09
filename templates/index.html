@@ -14,7 +14,7 @@
     <select id="study-curriculum" name="curriculum">
       {% for c in curricula %}<option value="{{ c.slug }}" {% if c.slug == cur %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select>
-    <button class="btn ghost" type="submit" data-once>Apply</button>
+    <noscript><button class="btn ghost" type="submit">Change curriculum</button></noscript>
   </form>
 
   <div class="subject-collection">
