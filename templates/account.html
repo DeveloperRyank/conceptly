@@ -16,6 +16,13 @@
 
   <section class="card">
     <h2>{{ icon("pencil") }} Your details</h2>
+    <form class="photo-editor" action="{{ url_for('account_avatar') }}" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if student.avatar %}<img alt="Profile picture" width="48" height="48" src="data:image/jpeg;base64,{{ student.avatar }}">{% endif %}
+      <label>Profile picture<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+      <button class="btn ghost" data-once>Save picture</button>
+      {% if student.avatar %}<button class="btn ghost" name="remove" value="yes" formnovalidate>Remove picture</button>{% endif %}
+    </form>
     <form method="post" action="{{ url_for('account_details') }}" class="acct-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="su-grid">

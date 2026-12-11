@@ -685,6 +685,7 @@ _DATA_LABELS = {
 # carried in it, so nothing a caller writes becomes text the student reads as ours.
 _ACCOUNT_NOTICES = {
     "details": "Your details are saved.",
+    "avatar": "Your profile picture is updated.",
     "password": "Password changed. Use it next time you sign in.",
 }
 _ACCOUNT_ERRORS = {
@@ -716,6 +717,33 @@ def _account_page(code=200):
 @app.route("/account")
 def account():
     return _account_page()
+
+
+@app.post("/account/avatar")
+def account_avatar():
+    from io import BytesIO
+    from PIL import Image, ImageOps
+
+    encoded = None
+    if request.form.get("remove") != "yes":
+        photo = request.files.get("photo")
+        if not photo or not photo.filename:
+            session["_acct_error"] = "Choose a profile picture first."
+            return redirect(url_for("account", error="message"))
+        try:
+            with Image.open(photo.stream, formats=["JPEG", "PNG", "WEBP"]) as image:
+                if image.width * image.height > 20000000:
+                    raise ValueError("Image too large")
+                image.thumbnail((768, 768))
+                cropped = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (128, 128))
+                output = BytesIO()
+                cropped.save(output, format="JPEG", quality=86)
+                encoded = base64.b64encode(output.getvalue()).decode("ascii")
+        except (OSError, ValueError, Image.DecompressionBombError):
+            session["_acct_error"] = "Choose a valid JPEG, PNG or WebP picture under 20 megapixels."
+            return redirect(url_for("account", error="message"))
+    profile.set_avatar(encoded)
+    return redirect(url_for("account", saved="avatar"))
 
 
 @app.route("/account/details", methods=["POST"])
@@ -1209,12 +1237,15 @@ def analytics():
     profile.reconcile_concept_history()
     mastery = _topic_rows()
     concept_rows = _concept_rows()
+    activity = profile.get_lesson_activity()
+    studied = {(r["subject"], r["topic"]) for r in mastery + activity}
     subs = _subject_stats(curriculum.subjects(current_curriculum()))
     recommendation = _named_rec(profile.recommend_next(valid_keys=_all_valid_keys()))
     return render_template(
         "analytics.html",
         mastery=mastery,
-        lesson_activity=profile.get_lesson_activity(),
+        lesson_activity=activity,
+        studied=len(studied),
         concepts=concept_rows,
         subjects=subs,
         history=profile.get_history(limit=60),

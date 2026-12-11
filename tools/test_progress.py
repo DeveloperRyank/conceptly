@@ -49,6 +49,19 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(profile.get_concepts(sid=self.a)[0]["answers"],1)
         self.assertFalse(profile.get_concepts(sid=self.b))
 
+    def test_account_photo_round_trip(self):
+        from io import BytesIO
+        from PIL import Image
+        raw=BytesIO()
+        Image.new("RGB",(200,140),"navy").save(raw,"PNG")
+        raw.seek(0)
+        response=self.client.post("/account/avatar",data={"csrf_token":"fixture-csrf","photo":(raw,"avatar.png")})
+        self.assertEqual(response.status_code,302)
+        self.assertIn(b"data:image/jpeg;base64,",self.client.get("/").data)
+        self.assertIsNone(profile.get_student(self.b)["avatar"])
+        self.client.post("/account/avatar",data={"csrf_token":"fixture-csrf","remove":"yes"})
+        self.assertIsNone(profile.get_student(self.a)["avatar"])
+
     def test_validation_and_csrf(self):
         self.assertEqual(self.client.post('/api/lesson/activity',json={}).status_code,400)
         self.assertEqual(self.post('yes').status_code,400)

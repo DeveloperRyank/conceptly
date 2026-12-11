@@ -55,6 +55,14 @@ class ConceptTrackingTests(unittest.TestCase):
         profile.record_lesson_activity('mathematics','numbers',True,sid=self.a)
         self.assertEqual(profile.reconcile_concept_history(self.a),0)
         self.assertEqual(profile.get_concepts(sid=self.a),[])
+    def test_progress_replays_repeated_mistakes_once(self):
+        self.old_answer()
+        self.old_answer()
+        for _ in range(2):
+            self.assertEqual(self.client.get('/analytics').status_code,200)
+            tally=profile.get_error_tally(sid=self.a)
+            self.assertEqual(tally[('mathematics:numbers',self.row['concept'])]['computational'],2)
+
     def test_concurrent_repairs_do_not_double_count(self):
         self.old_answer()
         with ThreadPoolExecutor(max_workers=2) as pool:

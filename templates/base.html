@@ -34,7 +34,15 @@
     </div>
     {% if student %}
       <div class="links account">
-        <a href="{{ url_for('account') }}" class="who" title="Your account">{{ student.name }}</a>
+        {% if request.endpoint == 'index' %}
+          {% set parts = student.name.split() %}
+          <a href="{{ url_for('account') }}" class="profile-circle" title="{{ student.name }}" aria-label="Your account, {{ student.name }}">
+            {% if student.avatar %}<img alt="" width="42" height="42" src="data:image/jpeg;base64,{{ student.avatar }}">
+            {% elif parts %}{{ (parts[0][0] ~ (parts[-1][0] if parts|length > 1 else '')) | upper }}{% endif %}
+          </a>
+        {% else %}
+          <a href="{{ url_for('account') }}" class="who" title="Your account">{{ student.name }}</a>
+        {% endif %}
         <a href="{{ url_for('sign_out') }}" class="logout" title="Sign out">Sign out</a>
       </div>
     {% endif %}

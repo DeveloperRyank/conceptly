@@ -320,7 +320,7 @@ document.onfullscreenchange = () =>
     ? "Exit fullscreen"
     : "Fullscreen");
 document.addEventListener("keydown", (e) => {
-  if (drawer.open || e.target.closest("button,input,a,.grip")) return;
+  if (!course.length || drawer.open || e.target.closest("button,input,a,.grip")) return;
   if (e.key === " ") {
     e.preventDefault();
     byId("freeze").click();
@@ -336,6 +336,7 @@ function load(data) {
   course = prepareCourse(data, SUBJECT, TOPIC);
   if (!course.length) throw Error("This lesson has no playable steps.");
   cacheWrite(keyLesson, data);
+  byId("studio").classList.remove("preparing");
   recordActivity(false);
   playPart();
 }
@@ -348,6 +349,7 @@ function failed(message) {
       return;
     } catch {}
   }
+  byId("studio").classList.remove("preparing");
   byId("heading").textContent = "Lesson unavailable";
   caption.textContent = cleanInk(message);
   const retry = document.createElement("button");

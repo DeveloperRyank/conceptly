@@ -14,7 +14,7 @@ from werkzeug.serving import make_server
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         old=profile.DB_PATH;profile.DB_PATH=Path(tmp)/'design.db';profile.init_db()
-        sid=profile.create_account('Alex','Form 3','design@example.invalid','Fixture-only-password-83',birth_date='2005-01-01')
+        sid=profile.create_account('Alex Test','Form 3','design@example.invalid','Fixture-only-password-83',birth_date='2005-01-01')
         for i in range(5):
             profile.record_answer('mathematics','numbers',i%2==0,question='Fixture question',answer='Fixture answer',feedback='Fixture feedback',sid=sid)
         cookie=web.app.session_interface.get_signing_serializer(web.app).dumps({'sid':sid,'_csrf':'design-csrf'})
@@ -45,7 +45,20 @@ def main():
                         check('/sign-in','signin')
                         ctx.add_cookies([{'name':'session','value':cookie,'url':base}])
                         for route,name in [('/','subjects'),('/subject/chemistry','syllabus'),('/upload','upload'),('/analytics','progress'),('/account','account'),('/styleguide','styleguide'),('/quiz','quiz'),('/exam/physics/pressure','exam'),('/lesson/mathematics/volume_area','lesson'),('/privacy','privacy'),('/terms','terms')]:check(route,name)
+                        with patch.object(web,'lesson_state',return_value=('pending',None,None)):
+                            page.goto(base+'/lesson/mathematics/volume_area')
+                            assert page.locator('#lesson-loader .loader-atom').is_visible()
+                            assert page.locator('#lesson-loader .loader-flask').is_visible()
+                            assert not page.locator('#dock').is_visible()
+                            box=page.locator('#lesson-loader').bounding_box()
+                            assert abs(box['x']+box['width']/2-width/2)<2
+                            assert abs(box['y']+box['height']/2-500)<2
+                            if width==390: page.screenshot(path='/workspace/work/loader-390.png')
                         page.goto(base+'/')
+                        avatar=page.locator('.profile-circle')
+                        assert avatar.inner_text().strip()=='AT'
+                        bounds=avatar.bounding_box()
+                        assert bounds['width']==bounds['height']==42,bounds
                         with page.expect_navigation():page.locator('#study-curriculum').select_option('sat')
                         assert page.locator('#study-curriculum').input_value()=='sat'
                         with page.expect_navigation():page.locator('#study-curriculum').select_option('kcse')

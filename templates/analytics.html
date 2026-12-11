@@ -2,9 +2,8 @@
 {% from "icons.html" import icon %}
 {% block title %}My progress — Conceptly{% endblock %}
 {% block content %}
-{% set studied = mastery | length %}
 {% set total_answers = mastery | sum(attribute='answers') %}
-{% set avg = (mastery | sum(attribute='score') / studied) if studied else none %}
+{% set avg = (mastery | sum(attribute='score') / (mastery | length)) if mastery else none %}
 
 <div class="hero">
   <h1>My progress</h1>
@@ -59,8 +58,8 @@
 </div>
 {% endif %}
 
-{% if not studied %}
-<div class="empty">Your progress starts with an answer. Try a practice paper or upload marked work to see your strengths and next steps.</div>
+{% if not mastery %}
+<div class="empty">Complete a practice question to see your scores and concept mastery.</div>
 {% else %}
 <div class="chart-grid">
   <div class="chart-card">
@@ -209,7 +208,6 @@
 
   const errTotals = {};
   for (const t of D.error_types) errTotals[t] = 0;
-  for (const c of D.concepts) if (c.error_type) errTotals[c.error_type] = (errTotals[c.error_type] || 0) + 1;
   for (const m of D.mastery) for (const [k, v] of Object.entries(m.errors || {})) errTotals[k] = (errTotals[k] || 0) + v;
   const errKeys = D.error_types.filter(k => errTotals[k] > 0);
   if (errKeys.length) {
@@ -252,7 +250,7 @@
       type: "line",
       data: { labels: cum.map((_, i) => i + 1),
         datasets: [{ label: "Cumulative accuracy %", data: cum, borderColor: "#FF6B57",
-          backgroundColor: "rgba(255,107,87,0.14)", fill: true, tension: 0.3, pointRadius: 0 }] },
+          backgroundColor: "rgba(255,107,87,0.14)", fill: true, tension: 0.3, pointRadius: hist.length === 1 ? 4 : 0 }] },
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: { y: { min: 0, max: 100, grid }, x: { grid: { display: false } } } },

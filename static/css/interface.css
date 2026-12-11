@@ -545,3 +545,14 @@ body.lesson-expanded { overflow:hidden; }
   font-weight: 600;
 }
 pre, code, kbd, samp { font-family: var(--type); }
+
+.site-nav .account a.profile-circle {
+  display:grid; place-items:center; flex:none;
+  width:42px; height:42px; padding:0; border-radius:50%; overflow:hidden;
+  background:#1b304f; border:1px solid #ff796c88; color:var(--cream);
+  font-size:1rem; font-weight:600; line-height:1;
+}
+.profile-circle img, .photo-editor img { border-radius:50%; object-fit:cover; }
+.photo-editor { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:16px 0 24px; }
+.photo-editor label { display:grid; gap:8px; min-width:0; }
+.photo-editor input { width:100%; min-width:0; }

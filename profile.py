@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS students (
     email TEXT,
     password_hash TEXT,
     birth_date TEXT,
+    avatar TEXT,
     failed INTEGER NOT NULL DEFAULT 0,
     locked_until {NUM} NOT NULL DEFAULT 0,
     created_at {NUM} NOT NULL
@@ -301,6 +302,8 @@ def init_db():
     with _conn() as c:
         for stmt in _render(_SCHEMA):
             c.script(stmt)
+        if "avatar" not in c.columns("students"):
+            c.execute("ALTER TABLE students ADD COLUMN " + ("IF NOT EXISTS " if PG else "") + "avatar TEXT")
         if "curriculum" not in c.columns("students"):
             c.execute("ALTER TABLE students ADD COLUMN curriculum TEXT NOT NULL DEFAULT 'kcse'")
         for col, ddl in (("email", "TEXT"), ("password_hash", "TEXT"),
@@ -520,7 +523,7 @@ def _mastery_update(c, sid, key, concept, correct, error_type):
         c.execute(
             "INSERT INTO error_tally (student_id, topic, concept, error_type, count) "
             "VALUES (?, ?, ?, ?, 1) "
-            "ON CONFLICT(student_id, topic, concept, error_type) DO UPDATE SET count = count + 1",
+            "ON CONFLICT(student_id, topic, concept, error_type) DO UPDATE SET count = error_tally.count + 1",
             (sid, key, concept, error_type),
         )
     return p
@@ -1132,6 +1135,11 @@ def create_student(name, grade, curriculum="kcse"):
         "create_student made an account nobody could sign in to; use create_account()")
 
 
+def set_avatar(encoded):
+    with _conn() as c:
+        c.execute("UPDATE students SET avatar = ? WHERE id = ?", (encoded, _sid(None)))
+
+
 def get_student(sid=None):
     sid = _sid(sid)
     if not sid:
@@ -1139,7 +1147,7 @@ def get_student(sid=None):
     with _conn() as c:
         row = c.execute(
             "SELECT id, name, grade, struggles, confidence, style, curriculum, birth_date, "
-            "email, created_at FROM students WHERE id = ?",
+            "email, avatar, created_at FROM students WHERE id = ?",
             (sid,),
         ).fetchone()
     if not row:
@@ -1542,7 +1550,7 @@ def export_account(sid):
     with _conn() as c:
         row = c.execute(
             "SELECT id, name, grade, curriculum, email, birth_date, struggles, confidence, "
-            "style, created_at FROM students WHERE id = ?", (sid,)).fetchone()
+            "style, avatar, created_at FROM students WHERE id = ?", (sid,)).fetchone()
         if not row:
             raise ValueError("No account with that id.")
         account = _decoded(row)
