@@ -302,7 +302,7 @@ def _lesson_sig(subject, topic, sid=None):
     return (profile.topic_signature(subject, topic, sid) + "|"
             + concepts.fingerprint(subject, topic) + "|" + notes.fingerprint(subject, topic)
             + "|" + classifier.topic_fingerprint(subject, topic)
-            + "|" + tutor.lesson_reference_fingerprint(subject, topic) + "|" + tutor.SCRIPT_VERSION)
+            + "|" + tutor.lesson_reference_fingerprint(subject, topic) + "|" + tutor.SCRIPT_VERSION + "|" + llm.PROVIDER)
 
 
 def _prefetch_narration(lesson):
@@ -1069,8 +1069,8 @@ def api_upload():
     subject = request.form.get("subject", "chemistry")
     if not curriculum.get_subject(subject):
         return jsonify({"error": "Unknown subject"}), 400
-    if llm.PROVIDER != "gemini":
-        return jsonify({"error": "Document analysis needs LLM_PROVIDER=gemini."}), 501
+    if not llm.vision_available():
+        return jsonify({"error": "Document analysis requires Gemini vision credentials."}), 501
     if session.get("sid") is None:
         return jsonify({"error": "Not signed in"}), 401
     f = request.files.get("file")
@@ -1108,8 +1108,8 @@ def create_walkthrough():
     subject = request.form.get("subject", "chemistry")
     if not curriculum.get_subject(subject):
         return jsonify({"error": "Unknown subject"}), 400
-    if llm.PROVIDER != "gemini":
-        return jsonify({"error": "Reading a paper needs LLM_PROVIDER=gemini."}), 501
+    if not llm.vision_available():
+        return jsonify({"error": "Reading a paper requires Gemini vision credentials."}), 501
     sid = session.get("sid")
     if sid is None:
         return jsonify({"error": "Not signed in"}), 401
@@ -1391,7 +1391,7 @@ def submit_test():
         if image:
             if not row or row.get("options") or not _drawing_allowed(subject, question):
                 return jsonify({"error":"Drawing is not available for this question."}), 400
-            if llm.PROVIDER != "gemini":
+            if not llm.vision_available():
                 return jsonify({"error":"Handwritten marking is currently unavailable. Your drawing is saved on this device; try again later or type your answer."}), 503
             try:
                 image = _checked_answer_image(image)
