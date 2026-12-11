@@ -1,6 +1,6 @@
 /* Conceptly interface: editorial layouts, quiet surfaces, the original personal hand. */
 :root {
-  --type: "Source Sans 3", "Segoe UI", sans-serif;
+  --type: "DM Sans", "Segoe UI", sans-serif;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-6:24px; --space-8:32px;
   --radius: 8px;
   --radius-lg: 14px;
@@ -536,3 +536,12 @@ body.lesson-expanded { overflow:hidden; }
 }
 /* Keep the restored loader legible before a phone-sized board has content. */
 .board-wrap:has(#loading:not([style*="display: none"])) { min-height:360px; }
+
+
+/* Lesson headings share a single semibold display face. */
+.lesson-head h1, .lesson-stage :is(.bs-sheet, .load-title, h2, h3),
+.drawer :is(h2, h3), .drawer-title {
+  font-family: "Bricolage Grotesque", var(--type);
+  font-weight: 600;
+}
+pre, code, kbd, samp { font-family: var(--type); }

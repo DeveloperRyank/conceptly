@@ -3,19 +3,26 @@
    Sage and ochre survive where a colour carries information a student must read off the
    screen (a correct answer, an indicator), never as decoration. */
 
-/* Source Sans 3, self-hosted. One variable file covers weights 100-900, latin subset, so the
+/* DM Sans, self-hosted. One variable file covers weights 100-900, latin subset, so the
    type looks the same on every device and no request leaves the origin.
-   SIL Open Font License 1.1 — static/fonts/SOURCE-SANS-3-LICENSE.txt */
+   SIL Open Font License 1.1 — static/fonts/DM-SANS-LICENSE.txt */
 @font-face {
-  font-family: "Source Sans 3";
+  font-family: "DM Sans";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("../fonts/source-sans-3-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("../fonts/dm-sans-latin-wght-normal.woff2") format("woff2-variations");
 }
 
-/* The board's hand. Source Sans 3 is for the interface; everything written on the board is
-   Caveat, so ink and UI can never be mistaken for each other. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+}
+
+/* Original wordmark */
 @font-face {
   font-family: "Caveat";
   font-style: normal;
@@ -81,10 +88,6 @@
   --track-hero: -0.03em;
   --track-micro: 0.08em;
 
-  /* The hand's own scale. Caveat is drawn on a slant with a small cap height, so at the
-     same px as Source Sans 3 it reads a fifth smaller and much lighter. Every hand size below is
-     the Source Sans 3 size it replaces, scaled up — that is why the two can sit in one sentence
-     and look like one voice at two volumes, rather than a font swap. */
   --th-hero: clamp(2.625rem, 1.75rem + 3.6vw, 4.25rem);
   --th-h1: clamp(2rem, 1.5rem + 1.7vw, 2.75rem);
   --th-h2: 1.75rem;
@@ -118,10 +121,8 @@
   --wb-ink: var(--cream);
   --wb-accent: var(--accent);
   --wb-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
-  /* The same hand, named for what it is in the interface rather than on the board. */
-  --hand: var(--wb-hand);
-  /* The other voice, named so a rule can say which one it is borrowing. */
-  --type: "Source Sans 3", system-ui, "Segoe UI", sans-serif;
+  --hand: var(--type);
+  --type: "DM Sans", system-ui, "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -147,21 +148,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.mono { font-family: "Cascadia Code", Consolas, monospace; }
+.mono { font-family: var(--type); font-variant-numeric: tabular-nums; }
 
 a { color: var(--coral); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---------- the two voices ----------
-   The site is written by a tutor who writes on a board, so the hand that writes the
-   board is the face of the product. It is used the way a person would use it: for the
-   name, the headline of a screen, the title of a section, and the one line the tutor
-   says about you. Everything a student reads in order to *do* something — a paragraph,
-   a question, a choice, a field, a number in a table — stays in Source Sans 3, because
-   handwriting is tiring to read in quantity and a site that is hard to read has not
-   been designed, only decorated. Two rules make the split hold:
-     1. hand text is never uppercase and never carries numbers that must be compared;
-     2. type text never plays the role of a title, so the two never compete mid-line. */
 h1 {
   font-family: var(--hand);
   font-size: var(--th-h1);
@@ -219,10 +210,7 @@ nav .brand {
 }
 nav .brand:hover, nav .brand:focus-visible { text-decoration: none; }
 
-/* ---------- the name: written in the hand that writes the board ---------- */
-/* One wordmark for the whole product, in Caveat, so the name and the working on the
-   board are obviously the same tutor. It stays one word: a dot or a dash inside it
-   would read as two names, and handwriting does not use them. */
+/* Conceptly wordmark */
 .wordmark {
   font-family: var(--wb-hand);
   font-weight: 700;
@@ -1881,7 +1869,7 @@ nav .links .who:hover { color: var(--cream); text-decoration: none; background: 
 .exam-calculator label { display:block; margin-top:14px; }
 .calc-expression { width:100%; margin:8px 0; }
 .calc-keys { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; max-width:420px; }
-.exam-calculator output { display:block; padding:12px 0 0; font:20px monospace; }
+.exam-calculator output { display:block; padding:12px 0 0; font:20px var(--type); }
 
 .working-tools.expanded { position:fixed; inset:12px; z-index:1000; margin:0; padding:16px; background:var(--navy,#0A1730); border:1px solid var(--line); border-radius:12px; overflow:auto; }
 .working-tools.expanded .answer-canvas { width:100%; max-height:70vh; }

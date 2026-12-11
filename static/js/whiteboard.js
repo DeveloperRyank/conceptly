@@ -15,12 +15,6 @@
 const WB_NS = "http://www.w3.org/2000/svg";
 const WB_ENGINE = 2;
 
-// A row of board is 32 units of hand and 60 units of standing room. Both numbers come
-// from the glyphs themselves: Caveat runs about a third of its size per character, so a
-// row between the margins holds sixty-four of them — and a row of working, which is a
-// formula and not a sentence, holds fifty-six. The hand used to be forty-six, which read
-// well and filled a sheet with four lines of working, and a worked example needs room for
-// its question, its data, its substitution and its answer on the one board.
 const WB_LAYOUT = {
   left: 60,
   right: 940,
@@ -39,9 +33,8 @@ const WB_LAYOUT = {
 // of them as it can before the next one is put up.
 const WB_SMALL = { size: 50, noteSize: 33, rowTop: 92, rowGap: 78, rows: 7 };
 
-// The same 15.7 units of Caveat per character, written down as a fraction of the size, so
-// an unmeasured line can still be given room.
-const WB_FALLBACK_ADVANCE = 15.7 / 46;
+// Estimate until SVG measurements are available.
+const WB_FALLBACK_ADVANCE = 0.52;
 
 // Per-character cadence in seconds, uneven on purpose: a hand is not a printer.
 // The middle of each band is a quarter slower than the narrator, who runs at about twelve
@@ -57,7 +50,7 @@ const WB_CADENCE = {
 
 const WB_INK = "var(--wb-ink)";
 const WB_ACCENT = "var(--wb-accent)";
-const WB_HAND = "'Caveat','Segoe Print','Bradley Hand',cursive";
+const WB_TEXT_FONT = "'DM Sans',system-ui,sans-serif";
 const WB_PUNCT = ",;:.!?";
 const WB_CORAL = "#FF6B57";
 
@@ -105,7 +98,7 @@ class Whiteboard {
         <circle r="5.5" style="fill:var(--wb-accent)"/>
       </g>
       <g class="wb-measure" opacity="0" aria-hidden="true">
-        <text x="0" y="0" style="font-family:${WB_HAND};font-weight:600"></text>
+        <text x="0" y="0" style="font-family:${WB_TEXT_FONT};font-weight:600"></text>
       </g>`;
     this.layer = svg.querySelector(".wb-layer");
     this.pen = svg.querySelector(".wb-pen");
@@ -118,8 +111,8 @@ class Whiteboard {
   async ready() {
     if (!document.fonts) return;
     try {
-      await Promise.all([document.fonts.load(`600 ${this.o.size}px Caveat`),
-                         document.fonts.load(`600 ${this.o.noteSize}px Caveat`)]);
+      await Promise.all([document.fonts.load(`600 ${this.o.size}px "DM Sans"`),
+                         document.fonts.load(`600 ${this.o.noteSize}px "DM Sans"`)]);
       await document.fonts.ready;
     } catch (e) { /* measure against whatever font did resolve */ }
   }
@@ -305,7 +298,7 @@ class Whiteboard {
       ext.push({ x: e.x, w: e.width });
       ink = Math.max(ink, e.x + e.width);
     }
-    // The flush is the fix; this is the check that it worked. Caveat at a given size is
+    // The flush is the fix; this is the check that it worked. DM Sans at a given size is
     // never narrower than most of its own advance per character, so an answer that small
     // is still the old layout, and the row maths runs on the hand's known width instead.
     const adv = size * WB_FALLBACK_ADVANCE;
@@ -561,7 +554,7 @@ class Whiteboard {
     // The size every glyph was measured at has to be the size it is drawn at, or the hand
     // writes sixteen-point chalk in the spaces it left for fifty-six.
     const text = this._el("text", { x: it.x, y: it.y, "font-size": it.size }, g);
-    text.style.fontFamily = WB_HAND;
+    text.style.fontFamily = WB_TEXT_FONT;
     text.style.fontWeight = "600";
     text.style.fill = wbPaint(it.color);
     const spans = it.chars.map((c) => {

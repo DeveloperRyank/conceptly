@@ -8,10 +8,8 @@
   {% if student %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
   <title>{% block title %}Conceptly{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-  <link rel="preload" href="{{ url_for('static', filename='fonts/source-sans-3-latin-wght-normal.woff2') }}"
+  <link rel="preload" href="{{ url_for('static', filename='fonts/dm-sans-latin-wght-normal.woff2') }}"
         as="font" type="font/woff2" crossorigin>
-  <!-- The board measures real glyphs to place its marks, so the hand must be loaded
-       before a lesson plays rather than swapped in underneath it. -->
   <link rel="preload" href="{{ url_for('static', filename='fonts/caveat-latin-wght-normal.woff2') }}"
         as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
