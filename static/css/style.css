@@ -242,7 +242,6 @@ nav .brand:hover, nav .brand:focus-visible { text-decoration: none; }
 @keyframes brand-drawn { from { stroke-dashoffset: 104; } to { stroke-dashoffset: 0; } }
 
 nav .links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 1rem; }
-nav .links.account { margin-left: 0; }
 nav .links a {
   color: var(--muted);
   padding: 7px 14px;
