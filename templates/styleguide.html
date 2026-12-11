@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from 'icons.html' import icon %}
+{% block content %}
+<h1>Conceptly controls</h1>
+<div class="controls"><button class="primary">Primary</button><button class="secondary">Secondary</button><button class="link-key">Link</button><button class="destructive">Delete</button><button disabled>Disabled</button><button aria-busy="true">Saving…</button></div>
+<h2>Selection</h2>
+<div class="controls"><label><input type="checkbox" role="switch" checked> Sound</label>
+<div class="segments"><a class="active" href="#learn" title="Learn">{{ icon('book') }}<span>Learn</span></a><a href="#score" title="Progress">{{ icon('chart-line') }}<span>Progress</span></a></div>
+<button class="icon-key" aria-pressed="true" aria-label="Narration" title="Narration">{{ icon('sound') }}</button></div>
+<h2>Input</h2>
+<div class="controls"><input type="text" placeholder="Question" aria-label="Question"><input type="number" min="1" value="3" aria-label="Step"><input type="range" aria-label="Volume"></div>
+<div class="controls cream-keys"><button>1</button><button>2</button><button aria-pressed="true">3</button></div>
+{% endblock %}

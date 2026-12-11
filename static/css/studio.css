@@ -1,0 +1,518 @@
+body.page-lesson {
+  margin: 0;
+  background: #0b1730;
+  color: #f6f3ee;
+}
+.page-lesson > nav,
+.page-lesson .site-foot,
+.page-lesson main > .banner,
+.page-lesson > .wrap {
+  display: none;
+}
+.page-lesson main#main {
+  display: block;
+  padding: 0;
+  max-width: none;
+  margin: 0;
+  width: 100%;
+}
+#studio {
+  --wb-ink: #f6f3ee;
+  --wb-accent: #f6f3ee;
+  --edge: #f6f3ee30;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  justify-items: center;
+  background:
+    radial-gradient(circle, #aec9ff15 1px, transparent 1.4px) center/34px 34px,
+    radial-gradient(ellipse at 50% 24%, #192f55, #0b1730 80%);
+  padding: max(16px, env(safe-area-inset-top)) 4vw
+    max(18px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  color: #f6f3ee;
+  animation: wake 0.55s ease-out;
+}
+#studio header,
+.drawer-head,
+.drawer-actions,
+#query,
+#dock {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.2vw, 40px);
+}
+#studio header {
+  width: 100%;
+  max-width: 1380px;
+}
+#studio .wordmark {
+  font: 700 clamp(25px, 3vw, 38px) Caveat;
+  color: inherit;
+}
+#studio h1 {
+  font: 400 clamp(15px, 1.6vw, 23px) / 1.2 "DM Sans";
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: #d5dcea;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#milestones {
+  width: min(31vw, 350px);
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  background: linear-gradient(#ffffff40, #ffffff40) center/100% 1px no-repeat;
+}
+#milestones i {
+  background: #33486e;
+  box-sizing: border-box;
+  width: clamp(6px, 1vw, 12px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+#milestones .past {
+  background: #f6f3ee;
+  box-shadow: 0 0 15px #fff9;
+}
+#milestones .present {
+  outline: 2px solid #ff796c;
+  background: #102041;
+  box-shadow: 0 0 16px #ff796c77;
+}
+#paper {
+  width: min(100%, 1050px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(8px, 2vh, 24px);
+  padding: 3vh 0 1vh;
+  align-self: stretch;
+}
+#studio h2 {
+  font: 600 clamp(21px, 2.15vw, 34px) / 1.12 "Bricolage Grotesque";
+  margin: 0;
+  letter-spacing: -0.025em;
+  color: inherit;
+  text-wrap: balance;
+}
+#illustration {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+#illustration:empty,
+#working:empty,
+#notice:empty {
+  display: none;
+}
+#illustration svg,
+#illustration canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+#illustration canvas {
+  position: absolute;
+  inset: 0;
+  height: calc(100% - 24px);
+  object-fit: contain;
+}
+#illustration svg {
+  z-index: 1;
+}
+#illustration svg[viewBox="0 0 720 370"] {
+  fill: none;
+  stroke: #f6f3ee;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#illustration svg[viewBox="0 0 720 370"] text {
+  stroke: none;
+  fill: #f6f3ee;
+  font: 20px "DM Sans";
+  text-anchor: middle;
+}
+#illustration svg:not([viewBox="0 0 720 370"]) text {
+  text-anchor: start;
+}
+#illustration small {
+  height: 24px;
+  font-size: clamp(13px, 1.2vw, 17px);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  color: #d4deed;
+}
+.axis {
+  stroke-dasharray: 2 7;
+  opacity: 0.45;
+}
+.rays {
+  stroke-dasharray: 8 7;
+  opacity: 0.8;
+  animation: trace 3s linear infinite;
+}
+.glass,
+.lit {
+  filter: drop-shadow(0 0 7px #fff8);
+  stroke-width: 3;
+}
+.lit,
+.drop {
+  fill: #fff;
+}
+.liquid {
+  fill: #a2c9ff36;
+}
+.bulb {
+  fill: #112342;
+}
+.drop {
+  animation: drip 1.4s infinite;
+}
+.grip {
+  cursor: grab;
+  touch-action: none;
+  stroke: none;
+  fill: #ff796c;
+  filter: drop-shadow(0 0 8px #ff796cb0);
+}
+.grip circle:last-child {
+  fill: #0b1730;
+}
+.grip:not(.used) circle:nth-child(2) {
+  animation: hint 2s infinite;
+}
+.grip:is(:focus-visible, :hover) circle:nth-child(2) {
+  stroke: white;
+  stroke-width: 3;
+}
+.grip:active {
+  cursor: grabbing;
+  filter: drop-shadow(0 0 14px coral);
+}
+#working {
+  display: grid;
+  gap: 0.65em;
+  font-size: clamp(22px, 3vw, 46px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+#working > div {
+  animation: wake 0.32s ease-out;
+}
+#working strong {
+  border-bottom: 2px solid #fff8;
+}
+#illustration:not(:empty) + #working {
+  font-size: clamp(16px, 1.6vw, 23px);
+  max-height: 24%;
+}
+#spoken {
+  width: min(100%, 880px);
+  font-size: clamp(19px, 2.1vw, 31px);
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  text-align: center;
+  text-wrap: balance;
+  min-height: 2.6em;
+  max-height: 5.2em;
+  overflow: auto;
+}
+#notice {
+  font-size: 16px;
+  color: #d6e1f5;
+}
+#dock {
+  gap: clamp(14px, 2.6vw, 42px);
+  padding: clamp(20px, 5vh, 64px) 0 clamp(28px, 4vh, 48px);
+}
+#studio .orb-key,
+#orb {
+  border-radius: 50%;
+  width: clamp(46px, 6vw, 66px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: clamp(23px, 2.3vw, 30px);
+  color: inherit;
+  border: 1px solid var(--edge);
+  box-shadow:
+    inset 0 1px 1px #fff2,
+    0 6px 16px #06102880;
+  background: #ffffff0e;
+}
+#studio .orb-key:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  box-shadow:
+    0 0 20px #ff796c35,
+    inset 0 0 12px #ff796c35;
+  border-color: #ffb0a8;
+}
+#studio #orb {
+  position: relative;
+  margin-inline: 1.6vw;
+  width: clamp(61px, 8vw, 85px);
+  border-color: #ffd8cbab;
+  box-shadow:
+    0 0 45px 12px #ff796c45,
+    inset 0 0 9px #ff796c66;
+  background: transparent;
+}
+#orb i {
+  height: 84%;
+  width: 84%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 36% 30%,
+    #fff4e9,
+    #ffada2 22%,
+    #ff796c 60%,
+    #e65950
+  );
+  transform: scale(var(--level, 1));
+  box-shadow: 0 0 14px #ff796ca8;
+}
+#orb:before,
+#orb:after {
+  content: "";
+  position: absolute;
+  inset: -7%;
+  border-radius: 50%;
+  border: 1px solid #ffd4cc99;
+  animation: breathe 3.2s ease-in-out infinite;
+}
+#orb:after {
+  inset: -15%;
+  opacity: 0.55;
+  animation-delay: -1s;
+}
+#orb[data-mode="Listening"]:before,
+#orb[data-mode="Listening"]:after,
+#orb[data-mode="Speaking"]:after {
+  border-radius: 44% 56% 40% 60%;
+  animation: spin 2.7s linear infinite;
+}
+#orb[data-mode="Listening"]:after {
+  animation-direction: reverse;
+}
+#orb[data-mode="Thinking"]:before {
+  border-color: transparent #fff transparent #fff;
+  animation: spin 1s linear infinite;
+}
+#mode {
+  position: absolute;
+  top: calc(100% + 15px);
+  font: 500 12px "DM Sans";
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: #dae1ee;
+}
+#drawer {
+  background: #102142;
+  color: inherit;
+  border: 1px solid #fff2;
+  margin: 0 0 0 auto;
+  padding: 22px;
+  width: min(100%, 440px);
+  height: 100dvh;
+  max-height: none;
+  max-width: 100%;
+  overflow: auto;
+}
+#drawer::backdrop {
+  background: #07112899;
+}
+.drawer-head,
+.drawer-actions,
+#query {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+#entries button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 14px 10px;
+  border: 0;
+  border-bottom: 1px solid #fff2;
+  background: transparent;
+  line-height: 1.4;
+}
+#entries button:is(:hover, [aria-current="true"]) {
+  background: #fff1;
+  color: #fff;
+}
+#query {
+  position: sticky;
+  bottom: 0;
+  background: #102142;
+  padding-block: 12px;
+}
+#query input {
+  min-width: 0;
+  flex: 1;
+}
+@keyframes wake {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg) scale(var(--level, 1));
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.08);
+    opacity: 0.35;
+  }
+}
+@keyframes hint {
+  50% {
+    r: 13px;
+  }
+}
+@keyframes drip {
+  to {
+    transform: translateY(50px);
+    opacity: 0;
+  }
+}
+@keyframes trace {
+  to {
+    stroke-dashoffset: -45;
+  }
+}
+@media (max-width: 600px) {
+  #milestones {
+    width: 22vw;
+  }
+  #studio header {
+    gap: 10px;
+  }
+  #paper {
+    padding-inline: 2vw;
+  }
+  #spoken {
+    font-size: 19px;
+  }
+  #dock {
+    gap: 3.4vw;
+  }
+  #studio .orb-key {
+    width: 44px;
+  }
+  #illustration svg[viewBox="0 0 720 370"] text {
+    font-size: 25px;
+  }
+  #studio h1 {
+    font-size: 15px;
+  }
+  #working {
+    font-size: 22px;
+  }
+}
+@media (max-height: 550px) {
+  #studio {
+    padding: 5px 3vw;
+  }
+  #dock {
+    padding: 8px 0 23px;
+  }
+  #studio #orb,
+  #studio .orb-key {
+    width: 38px;
+  }
+  #spoken {
+    font-size: 15px;
+    min-height: 1.3em;
+    max-height: 2.6em;
+  }
+  #studio h2,
+  #working {
+    font-size: 17px;
+  }
+  #paper {
+    padding: 0;
+    gap: 3px;
+  }
+  #mode {
+    top: 110%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #studio,
+  #studio *,
+  #studio *::after,
+  #studio *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+#studio .orb-key {
+  flex: none;
+}
+#studio #working button {
+  justify-self: start;
+}
+#studio #paper:has(#illustration:not(:empty)) h2 {
+  font-size: clamp(18px, 1.9vw, 29px);
+}
+#studio #working .katex {
+  font-size: 1em;
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  #studio #paper:has(#illustration:not(:empty)) {
+    padding-block: 4vh;
+  }
+  #studio #illustration svg[viewBox="0 0 720 370"] text {
+    font-size: 26px;
+  }
+  #studio #illustration .grip circle:nth-child(2) {
+    r: 14px;
+  }
+  #studio #illustration .grip circle:first-child {
+    r: 43px;
+  }
+}
+#studio #working .ink-line {
+  justify-self: stretch;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  animation: wake 0.32s ease-out;
+}
+#studio #working .ink-line:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-color: #f6f3ee55;
+}
+#studio #working .ink-line:focus-visible {
+  outline-offset: -2px;
+}

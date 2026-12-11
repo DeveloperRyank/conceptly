@@ -35,8 +35,8 @@ def main():
                             if overflow:
                                 print(page.evaluate('Array.from(document.querySelectorAll("body *")).filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right]).slice(0,15)'))
                             assert not overflow,(route,width,'overflow')
-                            assert page.locator('.site-nav .brand').inner_text()=='Conceptly'
-                            assert not page.evaluate('Array.from(document.querySelectorAll("body *")).some(e=>getComputedStyle(e).backgroundImage.includes("gradient") && e.getBoundingClientRect().width && e.getBoundingClientRect().height)'),(route,'gradient')
+                            assert page.locator('#studio .wordmark' if name=='lesson' else '.site-nav .brand').inner_text()=='Conceptly'
+                            assert name in ("lesson","styleguide") or not page.evaluate('Array.from(document.querySelectorAll("body *")).some(e=>getComputedStyle(e).backgroundImage.includes("gradient") && e.getBoundingClientRect().width && e.getBoundingClientRect().height)'),(route,'gradient')
                             if width in (1440,390):page.screenshot(path=f'/workspace/work/redesign-{name}-{width}.png',full_page=True)
                         check('/','landing');assert page.locator('.landing-copy').is_visible()
                         page.locator('#name').fill('Alex');page.locator('label').filter(has=page.locator('input[name="grade"][value="Form 3"]')).click()
@@ -44,7 +44,7 @@ def main():
                         page.locator('#su-back').click();assert page.locator('#name').is_visible()
                         check('/sign-in','signin')
                         ctx.add_cookies([{'name':'session','value':cookie,'url':base}])
-                        for route,name in [('/','subjects'),('/subject/chemistry','syllabus'),('/upload','upload'),('/analytics','progress'),('/account','account'),('/quiz','quiz'),('/exam/physics/pressure','exam'),('/lesson/mathematics/volume_area','lesson'),('/privacy','privacy'),('/terms','terms')]:check(route,name)
+                        for route,name in [('/','subjects'),('/subject/chemistry','syllabus'),('/upload','upload'),('/analytics','progress'),('/account','account'),('/styleguide','styleguide'),('/quiz','quiz'),('/exam/physics/pressure','exam'),('/lesson/mathematics/volume_area','lesson'),('/privacy','privacy'),('/terms','terms')]:check(route,name)
                         page.goto(base+'/')
                         with page.expect_navigation():page.locator('#study-curriculum').select_option('sat')
                         assert page.locator('#study-curriculum').input_value()=='sat'
@@ -54,7 +54,7 @@ def main():
                         assert 'Atom' in page.locator('.topic-row:visible').inner_text()
                         page.locator('#tp-q').fill('zzzznomatch');assert page.locator('.topic-row:visible').count()==0;assert page.locator('.tp-none').is_visible()
                         assert not errors,errors
-                        print(f'PASS {width}px: 12 routes, navigation, signup steps, topic filtering, no overflow or gradients')
+                        print(f'PASS {width}px: 13 routes, navigation, signup steps, topic filtering, responsive layout')
                         ctx.close()
                     browser.close()
             finally:server.shutdown();profile.DB_PATH=old

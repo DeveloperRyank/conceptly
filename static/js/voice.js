@@ -93,11 +93,11 @@ window.Voice = (function () {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = rate;
     lineLength = text.length;
-    u.onstart = () => { if (tk === token) { started = true; speechStart = performance.now(); if (paused) speechSynthesis.pause(); } };
+    u.onstart = () => { if (tk === token) { blocked = false; started = true; speechStart = performance.now(); if (paused) speechSynthesis.pause(); } };
     u.onboundary = (e) => { if (tk === token && e.charIndex >= 0) wordProgress = Math.max(wordProgress, e.charIndex / lineLength); };
     const finish = () => { if (tk === token && !done) { done = true; if (onEnd) onEnd(); } };
     u.onend = finish;
-    u.onerror = finish;
+    u.onerror = () => { if (tk === token) blocked = true; finish(); };
     speechSynthesis.speak(u);
     // Chrome drops speechSynthesis outright without a user gesture (and a few browsers
     // never fire onend). If nothing is actually talking shortly after, say so —
@@ -135,6 +135,7 @@ window.Voice = (function () {
     stopAudio();
     speechPath = "clip";
     audioEl = new Audio(url);
+    window.observeNarration?.(audioEl);
     audioEl.playbackRate = rate;
     audioEl.onplaying = () => { if (tk === token) started = true; };
     const finish = () => { if (tk === token && !done) { done = true; audioEl = null; if (onEnd) onEnd(); } };

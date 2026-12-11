@@ -29,6 +29,26 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(self.client.get('/account').status_code,200)
         self.assertEqual(len(profile.export_account(self.a)['data']['lesson_activity']),1)
         profile.delete_account(self.a);self.assertEqual(profile.get_lesson_activity(self.a),[])
+    def test_live_answer_tracks_only_the_issued_question(self):
+        import json
+        subject, topic = "mathematics", "numbers"
+        concept = next(iter(web.classifier.tagged_concepts(subject, topic)))
+        def respond(intent, response, **fields):
+            with patch.object(web.llm, "chat", return_value=json.dumps(response)):
+                r = self.client.post("/api/lesson/respond",
+                    json=dict(subject=subject, topic=topic, intent=intent, **fields),
+                    headers={"X-CSRF-Token": "fixture-csrf"})
+                self.assertEqual(r.status_code, 200)
+                return r.get_json()
+        issued = respond("boundary", dict(move="ask_open", say="What is three plus two?", concept=concept))
+        feedback = dict(move="elaborate", say="The sum is five.", correct=True)
+        respond("speech",feedback,speech="Five",question_id="stale")
+        self.assertFalse(profile.get_concepts(sid=self.a))
+        for _ in range(2):
+            respond("speech",feedback,speech="Five",question_id=issued["question_id"])
+        self.assertEqual(profile.get_concepts(sid=self.a)[0]["answers"],1)
+        self.assertFalse(profile.get_concepts(sid=self.b))
+
     def test_validation_and_csrf(self):
         self.assertEqual(self.client.post('/api/lesson/activity',json={}).status_code,400)
         self.assertEqual(self.post('yes').status_code,400)

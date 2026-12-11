@@ -1,124 +1,41 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
-{% block title %}Lesson — {{ name }}{% endblock %}
+{% block title %}{{ name }} · Conceptly{% endblock %}
+{% macro key(id,glyph,title) %}
+<button type="button" class="orb-key" id="{{ id }}" aria-label="{{ title }}" title="{{ title }}">{{ icon(glyph) }}</button>
+{% endmacro %}
 {% block content %}
-<div class="lesson-head">
-  <h1>{{ name }}</h1>
+<link rel="stylesheet" href="/static/vendor/katex.min.css">
+<link rel="stylesheet" href="/static/css/studio.css">
+<section id="studio">
+<header><a class="wordmark" href="{{ url_for('subject',subject=subject) }}">Conceptly</a><h1>{{ name }}</h1>
+<div id="milestones" role="progressbar" aria-label="Lesson progress"></div>{{ key('contents','list','Lesson outline') }}</header>
+<article id="paper">
+<h2 id="heading">Preparing your lesson…</h2>
+<div id="illustration"></div><div id="working"></div>
+<div id="notice" role="status"></div>
+</article>
+<div id="spoken" aria-live="polite"></div>
+<div id="dock">
+{{ key('back-part','restart','Replay this part') }}
+{{ key('simplify','text-align-left','Explain more simply') }}
+<button type="button" id="orb" aria-label="Toggle hands-free conversation" aria-pressed="false" title="Toggle hands-free conversation"><i></i><span id="mode">Ready</span></button>
+{{ key('slower','gauge','Slower narration') }}
+{{ key('transcript','article','Transcript') }}
 </div>
-<div class="lesson-stage" id="lesson-stage">
-<div class="player">
-  <div class="board-wrap">
-    <svg data-preparing id="board" role="img" aria-label="The whiteboard, written as the lesson plays"></svg>
-    <div class="overlay" id="loading" role="status">
-      <div class="load-board">
-        <svg class="science-loader" viewBox="0 0 320 120" aria-hidden="true">
-          <g class="loader-flask" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M48 20h28M54 20v28L30 94q-5 10 8 10h48q13 0 8-10L70 48V20"/>
-            <path class="flask-liquid" d="M40 80q12-8 23 0t22 0"/>
-            <circle class="flask-bubble" cx="58" cy="66" r="3"/><circle class="flask-bubble second" cx="70" cy="88" r="2"/>
-          </g>
-          <g class="loader-atom" transform="translate(235 62)" fill="none" stroke="currentColor" stroke-width="2">
-            <g class="atom-orbits"><ellipse rx="49" ry="18"/><ellipse rx="49" ry="18" transform="rotate(60)"/><ellipse rx="49" ry="18" transform="rotate(120)"/></g>
-            <circle r="5" fill="currentColor" stroke="none"/>
-          </g>
-        </svg>
-        <div class="load-title" id="load-title">Drawing your lesson…</div>
-
-
-        <div class="load-sub" id="load-sub">Preparing the lesson and its diagrams. A new lesson can take up to a minute.</div>
-      </div>
-    </div>
-    <div class="overlay" id="load-error" style="display: none;">
-      <div class="error-box" style="max-width: 560px;">
-        <pre id="load-error-text"></pre>
-        <button class="btn" id="btn-retry" style="margin-top: 10px;">↻ Try again</button>
-        <a class="btn ghost" href="{{ url_for('subject', subject=subject) }}" style="margin-top: 10px;">Back to topics</a>
-      </div>
-    </div>
-  </div>
-
-  <div class="board-strip">
-    <div class="bs-sheet" id="sheet-title"></div>
-    <div class="bs-line" id="caption" aria-live="polite"></div>
-    <div class="bs-note" id="board-note" hidden></div>
-  </div>
-
-  <div class="lesson-controls" id="lesson-controls" style="visibility: hidden;">
-    <button class="btn ghost" id="btn-playpause">{{ icon("pause") }} Pause</button>
-    <span class="wb-time mono"><b id="t-now">0:00</b><span>/</span><i id="t-total">0:00</i></span>
-    <input type="range" id="seek" class="wb-seek" min="0" max="10" step="0.1" value="0"
-           aria-label="Scrub the lesson">
-    <label class="wb-speed mono" for="speed">Speed
-      <select id="speed" class="mono">
-        <option value="slow">1×</option>
-        <option value="normal" selected>1.25×</option>
-        <option value="fast">1.5×</option>
-      </select>
-    </label>
-    <button class="btn warn" id="btn-ask">{{ icon("hand") }} Ask a question</button>
-    <button class="btn ghost small" id="btn-replay">{{ icon("restart") }} Replay</button>
-    <button class="btn ghost small" id="btn-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
-    <span class="spacer"></span>
-    <button class="btn ghost small" id="btn-regenerate">↻ Redraw lesson</button>
-  </div>
-</div>
-
-<p class="voice-status" id="keyword-state" role="status">Say “Hey tutor” to ask a question. Microphone permission is required.</p>
-
-<div class="sound-hint" id="sound-hint">
-  {{ icon("mute") }} Your browser is blocking sound — the lesson is playing silently. Tap anywhere to hear the tutor.
-</div>
-
-<div class="done-panel" id="lesson-done" style="display: none;">
-  <h2 class="done-title">You worked through {{ topic_name(subject, topic) }}</h2>
-  <p class="done-sub">The board stays yours to revisit — scrub back to any line of it.
-    {%- if practicable %} Now take it somewhere it counts.
-    {%- else %} No practice paper on it is open yet — so the next move is a paper of
-    your own.{% endif -%}</p>
-  <ul class="done-stats">
-    <li><b id="done-steps">—</b><span>sheets of board</span></li>
-    <li><b id="done-concepts">—</b><span>lines worked through</span></li>
-    <li><b id="done-time">—</b><span>on the board</span></li>
-  </ul>
-  <div class="done-actions">
-    {% if practicable %}
-    <a class="btn" id="done-exam" href="{{ url_for('exam', subject=subject, topic=topic) }}">Prove it in the Exam Center</a>
-    {% else %}
-    <a class="btn" href="{{ url_for('upload') }}">Mark a paper you have</a>
-    {% endif %}
-    <button class="btn ghost" id="done-replay">{{ icon("restart") }} Replay the board</button>
-    <a class="btn ghost" href="{{ url_for('subject', subject=subject) }}">Next topic</a>
-  </div>
-</div>
-
-<div class="ask-panel" id="ask-panel">
-  <h3>Board stopped — ask the tutor anything</h3>
-  <div class="paused-note">It will start again on the exact word it stopped on. You stopped on:
-    <em id="paused-step"></em></div>
-  <textarea id="ask-input" rows="3" placeholder="Type your question, or tap the mic and say it…"></textarea>
-  <div style="margin-top: 12px; display: flex; gap: 10px; align-items: center;">
-    <button class="btn mic-btn" id="btn-mic" title="Ask by voice">{{ icon("mic") }}</button>
-    <span class="mono" id="mic-state" style="font-size: 12px; color: var(--muted);"></span>
-    <span class="spacer" style="margin-left: auto;"></span>
-    <button class="btn" id="btn-send-ask">Ask the tutor</button>
-    <button class="btn ghost" id="btn-cancel-ask">Never mind, resume</button>
-  </div>
-</div>
-
-<div class="ask-bar" id="ask-bar">
-  <span class="mono" style="color: var(--muted);">{{ icon("message") }}</span>
-  <span id="ask-bar-q" style="flex: 1;"></span>
-  <span class="mono" id="ask-bar-state" style="font-size: 12px; color: var(--muted);"></span>
-  <button class="btn small ghost" id="btn-resume-bar">Resume lesson</button>
-</div>
-
-<div class="tutor-card" id="tutor-card" style="display: none;"></div>
-
-</div>
-
+<dialog id="drawer" class="drawer">
+<div class="drawer-head"><h2 id="drawer-title"></h2>{{ key('dismiss','x','Close drawer') }}</div>
+<div class="drawer-actions"><button id="freeze">Pause</button><button id="expand">Fullscreen</button>
+{% if practicable %}<a href="{{ url_for('exam',subject=subject,topic=topic) }}">Practice</a>{% endif %}</div>
+<div id="entries"></div>
+<form id="query"><input maxlength="600" aria-label="Question" placeholder="Ask about this step"><button>Ask</button></form>
+</dialog>
+</section>
 <script id="lesson-data" type="application/json">{{ lesson | tojson }}</script>
 <script nonce="{{ csp_nonce() }}">
   const LESSON_REVISION = {{ lesson_revision | tojson }};
+  const PRACTICE = {{ practice_steps | default([]) | tojson }};
+  const WHISPER = {{ whisper_enabled | default(false) | tojson }};
   const SUBJECT = {{ subject | tojson }};
   const TOPIC = {{ topic | tojson }};
   const EXAM_URL = {{ url_for('exam', subject=subject, topic=topic) | tojson }};
@@ -128,9 +45,11 @@
   const CONCEPT_NAMES = {{ concept_names | tojson }};
   const CACHE_SCOPE = {{ (student.id if student else 0) | tojson }};
 </script>
-<script src="{{ url_for('static', filename='js/diagrams.js') }}"></script>
-<script src="{{ url_for('static', filename='js/whiteboard.js') }}"></script>
-<script src="{{ url_for('static', filename='js/voice.js') }}"></script>
 
-<script src="{{ url_for('static', filename='js/lesson.js') }}"></script>
+<script src="/static/vendor/katex.min.js"></script>
+<script src="/static/vendor/mhchem.min.js"></script>
+{% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
+{% for file in ['diagrams','whiteboard','voice','scenes','course','conversation','lesson'] %}
+<script src="/static/js/{{ file }}.js"></script>
+{% endfor %}
 {% endblock %}

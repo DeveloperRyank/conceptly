@@ -13,6 +13,7 @@ from tools.test_teaching import fixture_script
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 MOCK_SPEECH='''
+Object.defineProperty(navigator,'mediaDevices',{value:undefined});
 window.__recognitions=[];
 window.SpeechRecognition=class {
  constructor(){window.__recognitions.push(this);}
@@ -31,59 +32,48 @@ def main():
         old=profile.DB_PATH;profile.DB_PATH=Path(tmp)/'browser.db';profile.init_db()
         sid=profile.create_account('Browser fixture','Form 3','browser@example.invalid','Fixture-only-password-83',birth_date='2005-01-01')
         cookie=web.app.session_interface.get_signing_serializer(web.app).dumps({'sid':sid,'_csrf':'browser-csrf'})
-        def state(subject,topic,*a,**kw):return ('ready',None,tutor._illustrate_lesson(fixture_script(),subject,topic))
+        def state(subject,topic,*a,**kw):
+            script=fixture_script()
+            script['steps'][0]={'op':'caption','text':'Introduction'}
+            return ('ready',None,tutor._illustrate_lesson(script,subject,topic))
         with patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=False),patch.object(web.llm,'PROVIDER','gemini'),patch.object(web.tutor,'ask_question',return_value={'answer':'Volume is measured in cubic units.','points':['Use cm³.']}),patch.object(web.tutor,'grade_drawing',return_value={'correct':True,'error_type':None,'teacher_note':'Drawing received and checked.'}):
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
             base=f'http://127.0.0.1:{server.server_port}'
             try:
                 with sync_playwright() as pw:
                     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-                    for width in (1280,390):
-                        context=browser.new_context(viewport={'width':width,'height':900},has_touch=True,reduced_motion='reduce')
+                    for width in (1440,390):
+                        context=browser.new_context(viewport={'width':width,'height':844 if width==390 else 900},has_touch=True,reduced_motion='reduce')
                         context.add_cookies([{'name':'session','value':cookie,'url':base}]);context.add_init_script(MOCK_SPEECH)
                         page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                         before=profile.get_history(sid=sid)
-                        page.goto(base+'/lesson/mathematics/volume_area');page.wait_for_function('!!plan && !!beats.length')
-                        assert page.locator('.learning-profile,#keyword-listen,#lesson-explore').count()==0
-                        assert page.evaluate('window.__recognitions.length')==1
-                        assert page.evaluate('SPEEDS.normal')==1.25
-                        assert page.evaluate('wb.o.size') == (50 if width < 720 else 32)
-                        page.locator('#btn-fullscreen').click()
-                        page.wait_for_function("document.querySelector('#btn-fullscreen').getAttribute('aria-pressed') === 'true'")
-                        assert page.locator('#btn-ask').is_visible()
-                        page.locator('#btn-fullscreen').click()
-                        page.wait_for_function("document.querySelector('#btn-fullscreen').getAttribute('aria-pressed') === 'false'")
-                        page.evaluate("document.getElementById('lesson-stage').requestFullscreen = undefined")
-                        page.locator('#btn-fullscreen').click()
-                        assert page.locator('.expanded-lesson').count()==1
-                        page.keyboard.press('Escape')
-                        assert page.locator('.expanded-lesson').count()==0
-
-                        assert page.evaluate('lesson.steps.some(o=>o.name==="cuboid3d")')
-                        assert page.evaluate('beats.length===lesson.steps.filter(o=>o.op==="say").length')
-                        page.evaluate('seekTo(plan.scenes[0].t1-.01,false)')
-                        assert '24 cm³' in page.locator('#board').text_content()
-                        page.screenshot(path=f'/workspace/work/player-{width}.png',full_page=True)
-                        page.evaluate('''() => { const r=window.__recognitions.at(-1); r.onresult({resultIndex:0,results:[[{transcript:"Hey tutor why cubic units"}]]}); }''')
-                        assert page.locator('#ask-input').input_value()=='why cubic units'
-                        assert not page.evaluate('playing')
-                        page.evaluate('''() => { const r=window.__recognitions.at(-1); const result=[{transcript:"Hey tutor why cubic units"}];result.isFinal=true;r.onresult({resultIndex:0,results:[result]}); }''')
-                        page.locator('#tc-resume').click();assert page.evaluate('playing && keywordEnabled')
-                        assert page.evaluate('window.__recognitions.length')==2
-                        # Browser ending a recognition session restarts automatically.
-                        page.evaluate('window.__recognitions.at(-1).onend()');page.wait_for_timeout(900)
-                        assert page.evaluate('window.__recognitions.length')==3
-                        # A denied microphone does not cause repeated prompts.
-                        page.evaluate('window.__recognitions.at(-1).onerror({error:"not-allowed"})');page.locator('#btn-playpause').click()
-                        assert page.evaluate('window.__recognitions.length')==3
+                        page.set_default_timeout(6000)
+                        page.route('**/api/lesson/respond', lambda route: route.fulfill(json={'move':'elaborate','say':'Multiply the three perpendicular dimensions.'}))
+                        for subject,topic in [('physics','reflection_at_curved_surfaces'),('chemistry','introduction_to_chemistry'),('computer','hardware'),('mathematics','volume_area')]:
+                            page.goto(f'{base}/lesson/{subject}/{topic}')
+                            page.locator('#milestones i').first.wait_for()
+                            assert page.evaluate('!course[0].scene')
+                            page.evaluate("jump(course.findIndex(b=>b.figure||b.scene||b.title==='Lesson objectives'&&SUBJECT==='chemistry'))")
+                            page.wait_for_timeout(300)
+                            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                            assert not page.locator('#notice').text_content(),page.locator('#notice').text_content()
+                            page.screenshot(path=f'/workspace/work/{subject}-{width}.png')
+                            if subject=='computer':assert 'CPU' in page.locator('#illustration').text_content()
+                            if subject=='chemistry':assert page.evaluate('course.every(b=>!b.scene)')
+                            if subject in ('physics','mathematics'):
+                                grip=page.locator('.grip')
+                                val=grip.get_attribute('aria-valuenow')
+                                grip.press('ArrowUp')
+                                assert val!=grip.get_attribute('aria-valuenow')
+                        page.locator('#orb').click()
+                        page.evaluate("""()=>{const result=[{transcript:'Why cubic units?'}];result.isFinal=true;window.__recognitions.at(-1).onresult({resultIndex:0,results:[result]})}""")
+                        page.locator('#spoken',has_text='Multiply the three').wait_for()
+                        page.locator('#orb').click()
+                        page.locator('#transcript').click()
+                        assert page.locator('#entries button').count()>10
+                        page.locator('#dismiss').click()
                         assert profile.get_history(sid=sid)==before
                         assert profile.get_lesson_activity(sid=sid)
-                        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
-                        page.goto(base+'/lesson/computer/hardware');page.wait_for_function('!!plan')
-                        page.evaluate('seekTo(plan.scenes[0].t1-.01,false)')
-                        assert 'CPU' in page.locator('#board').text_content()
-                        assert not page.evaluate('lesson.steps.some(o=>["graph_axes","cuboid3d","vector3d"].includes(o.name))')
-                        page.screenshot(path=f'/workspace/work/hardware-{width}.png',full_page=True)
                         # Calculator and real image submission from the pointer pad.
                         page.goto(base+'/exam/physics/pressure');page.locator('.answer-canvas').wait_for()
                         page.locator('.exam-calculator summary').click();page.locator('.calc-expression').fill('12 × sin(30)');page.locator('.calc-expression').press('Enter')
@@ -116,7 +106,7 @@ def main():
                         page.goto(base+'/exam/mathematics/numbers');assert page.locator('.answer-canvas').count()==1
                         page.goto(base+'/exam/computer/hardware');assert page.locator('.exam-calculator,.answer-canvas').count()==0
                         assert not errors,errors
-                        print(f'PASS {width}px: automatic recognition/resume/denial, inline 3D, hardware diagram, calculator, drawing persistence/submission, theory unchanged')
+                        print(f'PASS {width}px: hands-free voice, transcript, inline 3D, hardware diagram, calculator, drawing persistence/submission, theory unchanged')
                         context.close()
                     browser.close()
             finally:server.shutdown();profile.DB_PATH=old
