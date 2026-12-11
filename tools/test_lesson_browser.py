@@ -53,6 +53,39 @@ def main():
                             page.goto(f'{base}/lesson/{subject}/{topic}')
                             page.locator('#milestones i').first.wait_for()
                             assert page.evaluate('!course[0].scene')
+                            assert not page.locator('#spoken').count()
+                            if subject=='physics':
+                                page.emulate_media(reduced_motion='no-preference')
+                                page.evaluate('jump(0)')
+                                page.wait_for_timeout(200)
+                                assert page.evaluate('inkProgress>0 && inkProgress<1')
+                                assert page.locator('.ink-line').first.evaluate("el=>!!el.style.clipPath")
+                                page.locator('#freeze').click()
+                                assert page.evaluate('pauseRequested && !paused && !Voice.isDone()')
+                                page.evaluate('window.__utterance.onend()')
+                                page.locator('#freeze.paused').wait_for()
+                                assert page.evaluate('chunk===0 && index===0')
+                                page.locator('#freeze').click()
+                                assert page.evaluate('chunk===1 && !paused')
+                                page.emulate_media(reduced_motion='reduce')
+                            if subject=='mathematics':
+                                assert page.evaluate(r'''()=> {
+                                    const el=document.createElement('div');
+                                    typeset(el,'Simplify (x² - 9)/(x - 3) and state the restriction.');
+                                    if(!el.querySelector('.mfrac')||!el.textContent.includes('restriction'))return false;
+                                    typeset(el,String.raw`Use \(\frac{1}{2}\) and $$x^{12}$$.`);
+                                    if(el.querySelectorAll('.katex').length!==2)return false;
+                                    typeset(el,'H⁺(aq) + OH⁻(aq) → H₂O(l). Spectator ions are omitted.', 'chemistry');
+                                    return !!el.querySelector('.katex')&&el.textContent.includes('Spectator ions');
+                                }''')
+                            if subject=='computer':
+                                page.emulate_media(reduced_motion='no-preference')
+                                page.evaluate('jump(course.findIndex(b=>b.figure))')
+                                strokes=page.locator('#illustration path[stroke-dashoffset]')
+                                initial=strokes.evaluate_all("paths=>paths.map(p=>p.getAttribute('stroke-dashoffset'))")
+                                page.wait_for_timeout(350)
+                                assert initial and initial!=strokes.evaluate_all("paths=>paths.map(p=>p.getAttribute('stroke-dashoffset'))")
+                                page.emulate_media(reduced_motion='reduce')
                             page.evaluate("jump(course.findIndex(b=>b.figure||b.scene||b.title==='Lesson objectives'&&SUBJECT==='chemistry'))")
                             page.wait_for_timeout(300)
                             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -65,9 +98,25 @@ def main():
                                 val=grip.get_attribute('aria-valuenow')
                                 grip.press('ArrowUp')
                                 assert val!=grip.get_attribute('aria-valuenow')
+                        assert page.evaluate('''()=>{
+                            const box=byId('working');
+                            byId('illustration').replaceChildren(); const saved=box.innerHTML;
+                            box.replaceChildren();
+                            for(let i=0;i<3;i++){
+                              const el=document.createElement('button');
+                              el.className='ink-line';
+                              typeset(el,'Simplify (x² - 9)/(x - 3) and state the restriction. The denominator must remain nonzero.');
+                              box.append(el);
+                            }
+                            fitBoard();
+                            const fits=box.scrollWidth<=box.clientWidth+1&&box.scrollHeight<=box.clientHeight+1;
+                            box.innerHTML=saved;
+                            return fits;
+                        }''')
                         page.locator('#orb').click()
                         page.evaluate("""()=>{const result=[{transcript:'Why cubic units?'}];result.isFinal=true;window.__recognitions.at(-1).onresult({resultIndex:0,results:[result]})}""")
-                        page.locator('#spoken',has_text='Multiply the three').wait_for()
+                        page.locator('#orb[data-mode="Speaking"]').wait_for()
+                        assert 'Multiply the three' in page.evaluate('window.__utterance.text')
                         page.locator('#orb').click()
                         page.locator('#transcript').click()
                         assert page.locator('#entries button').count()>10

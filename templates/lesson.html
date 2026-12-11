@@ -30,13 +30,14 @@
   <h2>Preparing your lesson…</h2>
 </div>
 <header><a class="wordmark" href="{{ url_for('subject',subject=subject) }}">Conceptly</a><h1>{{ name }}</h1>
-<div id="milestones" role="progressbar" aria-label="Lesson progress"></div>{{ key('contents','list','Lesson outline') }}</header>
+<div id="milestones" role="progressbar" aria-label="Lesson progress"></div><button class="orb-key" type="button" id="freeze" aria-label="Pause after this sentence" title="Pause after this sentence">{{ icon('pause','pause-icon') }}{{ icon('play','play-icon') }}</button>
+{{ key('contents','list','Lesson outline') }}</header>
 <article id="paper">
 <h2 id="heading"></h2>
 <div id="illustration"></div><div id="working"></div>
 <div id="notice" role="status"></div>
 </article>
-<div id="spoken" aria-live="polite"></div>
+
 <div id="dock">
 {{ key('back-part','restart','Replay this part') }}
 {{ key('simplify','text-align-left','Explain more simply') }}
@@ -46,7 +47,7 @@
 </div>
 <dialog id="drawer" class="drawer">
 <div class="drawer-head"><h2 id="drawer-title"></h2>{{ key('dismiss','x','Close drawer') }}</div>
-<div class="drawer-actions"><button id="freeze">Pause</button><button id="expand">Fullscreen</button>
+<div class="drawer-actions"><button id="expand">Fullscreen</button>
 {% if practicable %}<a href="{{ url_for('exam',subject=subject,topic=topic) }}">Practice</a>{% endif %}</div>
 <div id="entries"></div>
 <form id="query"><input maxlength="600" aria-label="Question" placeholder="Ask about this step"><button>Ask</button></form>

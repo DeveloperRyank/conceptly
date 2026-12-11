@@ -1,4 +1,5 @@
 body.page-lesson {
+  overflow: hidden;
   margin: 0;
   background: #0b1730;
   color: #f6f3ee;
@@ -24,7 +25,7 @@ body.page-lesson {
   inset: 0;
   z-index: 100;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
   background:
     radial-gradient(circle, #aec9ff15 1px, transparent 1.4px) center/34px 34px,
@@ -210,10 +211,10 @@ body.page-lesson {
   line-height: 1.25;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
-  overflow: auto;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
 }
 #working > div {
-  animation: wake 0.32s ease-out;
 }
 #working strong {
   border-bottom: 2px solid #fff8;
@@ -221,17 +222,6 @@ body.page-lesson {
 #illustration:not(:empty) + #working {
   font-size: clamp(16px, 1.6vw, 23px);
   max-height: 24%;
-}
-#spoken {
-  width: min(100%, 880px);
-  font-size: clamp(19px, 2.1vw, 31px);
-  line-height: 1.28;
-  letter-spacing: -0.02em;
-  text-align: center;
-  text-wrap: balance;
-  min-height: 2.6em;
-  max-height: 5.2em;
-  overflow: auto;
 }
 #notice {
   font-size: 16px;
@@ -410,9 +400,6 @@ body.page-lesson {
   #paper {
     padding-inline: 2vw;
   }
-  #spoken {
-    font-size: 19px;
-  }
   #dock {
     gap: 3.4vw;
   }
@@ -439,11 +426,6 @@ body.page-lesson {
   #studio #orb,
   #studio .orb-key {
     width: 38px;
-  }
-  #spoken {
-    font-size: 15px;
-    min-height: 1.3em;
-    max-height: 2.6em;
   }
   #studio h2,
   #working {
@@ -506,7 +488,6 @@ body.page-lesson {
   white-space: normal;
   min-width: 0;
   overflow-wrap: anywhere;
-  animation: wake 0.32s ease-out;
 }
 #studio #working .ink-line:hover {
   text-decoration: underline;
@@ -517,8 +498,15 @@ body.page-lesson {
   outline-offset: -2px;
 }
 
-#lesson-loader, #studio.preparing > :not(#lesson-loader) { display: none; }
-#studio.preparing { display: grid; grid-template-rows: 1fr; place-items: center; }
+#lesson-loader,
+#studio.preparing > :not(#lesson-loader) {
+  display: none;
+}
+#studio.preparing {
+  display: grid;
+  grid-template-rows: 1fr;
+  place-items: center;
+}
 #studio.preparing #lesson-loader {
   display: grid;
   justify-items: center;
@@ -526,4 +514,44 @@ body.page-lesson {
   gap: 20px;
   width: 100%;
 }
-#studio #lesson-loader h2 { font-size: clamp(1.35rem, 2.4vw, 1.9rem); }
+#studio #lesson-loader h2 {
+  font-size: clamp(1.35rem, 2.4vw, 1.9rem);
+}
+
+#studio #freeze:not(.paused) .play-icon,
+#studio #freeze.paused .pause-icon {
+  display: none;
+}
+#studio #freeze.pending {
+  box-shadow: 0 0 16px #ff796c66;
+  border-color: #ff796c;
+}
+#studio #paper {
+  min-width: 0;
+}
+#studio #working .katex {
+  letter-spacing: normal;
+}
+#studio #working .ink-line {
+  position: relative;
+}
+#studio #drawer {
+  scrollbar-width: none;
+}
+#studio #drawer::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 480px) {
+  #studio header {
+    gap: 7px;
+  }
+  #studio #milestones {
+    width: 16vw;
+  }
+  #studio header .orb-key {
+    width: 38px;
+  }
+  #studio header h1 {
+    min-width: 0;
+  }
+}

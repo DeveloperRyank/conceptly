@@ -1,6 +1,5 @@
 const byId = (id) => document.getElementById(id);
 const drawer = byId("drawer"),
-  caption = byId("spoken"),
   paper = byId("paper");
 const keyLesson = ["lesson", CACHE_SCOPE, SUBJECT, TOPIC, LESSON_REVISION].join(
   ".",
@@ -33,6 +32,8 @@ function notify(text) {
 }
 function halt() {
   epoch++;
+  reading = false;
+  cancelAnimationFrame(inkFrame);
   clearTimeout(timer);
   clearTimeout(watchdog);
   Voice.cancel();
@@ -62,9 +63,139 @@ function recordActivity(done) {
       notify("Lesson progress could not be saved. Check your connection."),
     );
 }
+// Measure after layout. Reveal the typeset line in reading order without reflow.
+function fitBoard() {
+  const box = byId("working");
+  box.style.fontSize = "";
+  for (const line of box.children) line.hidden = false;
+  const overflows = () =>
+    box.scrollHeight > box.clientHeight + 1 ||
+    box.scrollWidth > box.clientWidth + 1;
+  let size = parseFloat(getComputedStyle(box).fontSize);
+  // Retire older working before shrinking the current explanation.
+  for (const line of box.querySelectorAll("[data-prior]")) {
+    if (box.scrollHeight <= box.clientHeight + 1) break;
+    line.hidden = true;
+  }
+  while (overflows() && size > 15) box.style.fontSize = --size + "px";
+  for (const formula of box.querySelectorAll(".katex")) {
+    formula.style.fontSize = "";
+    const width = Math.max(
+      ...Array.from(
+        formula.querySelectorAll(".base"),
+        (e) => e.getBoundingClientRect().width,
+      ),
+      0,
+    );
+    if (width > box.clientWidth)
+      formula.style.fontSize = (box.clientWidth / width) * 0.98 + "em";
+  }
+}
+function revealLine(el) {
+  const range = document.createRange(),
+    rect = el.getBoundingClientRect();
+  range.selectNodeContents(el);
+  const rows = [];
+  for (const r of range.getClientRects()) {
+    if (!r.width || !r.height) continue;
+    const last = rows.at(-1);
+    if (last && r.top < last.bottom - 2 && r.bottom > last.top + 2) {
+      last.right = Math.max(last.right, r.right);
+      last.bottom = Math.max(last.bottom, r.bottom);
+    } else if (!last || r.top >= last.bottom - 2)
+      rows.push({ top: r.top, right: r.right, bottom: r.bottom });
+  }
+  const widths = rows.map((r) => Math.max(1, r.right - rect.left));
+  const total = widths.reduce((a, b) => a + b, 0);
+  return (p) => {
+    if (p >= 1 || !rows.length) {
+      el.style.clipPath = "";
+      return;
+    }
+    let remaining = total * Math.max(0, p),
+      i = 0;
+    while (i < rows.length - 1 && remaining > widths[i])
+      remaining -= widths[i++];
+    const y = i ? Math.max(0, rows[i].top - rect.top) : 0;
+    const bottom =
+      i + 1 === rows.length ? rect.height : rows[i].bottom - rect.top;
+    const x = Math.round(remaining);
+    el.style.clipPath =
+      "polygon(0 0,100% 0,100% " +
+      y +
+      "px," +
+      x +
+      "px " +
+      y +
+      "px," +
+      x +
+      "px " +
+      bottom +
+      "px,0 " +
+      bottom +
+      "px)";
+  };
+}
+function sceneInk(host) {
+  const paths = Array.from(
+    host.querySelectorAll(
+      "svg > g:first-child path,svg > g:first-child ellipse,svg > g:first-child circle",
+    ),
+  );
+  const lengths = paths.map((p) => p.getTotalLength());
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const labels = host.querySelectorAll("text,canvas,small");
+  return (p) => {
+    let distance = total * p;
+    paths.forEach((path, i) => {
+      const length = lengths[i];
+      if (distance >= length || p >= 1) path.style.cssText = "";
+      else {
+        path.style.animation = "none";
+        path.style.strokeDasharray = length + " " + length;
+        path.style.strokeDashoffset = length - Math.max(0, distance);
+        path.style.fillOpacity = Math.max(0, distance / length);
+      }
+      distance -= length;
+    });
+    for (const label of labels)
+      label.style.opacity = Math.max(0, Math.min(1, (p - 0.52) * 3));
+  };
+}
+let drawBoard,
+  inkFrame,
+  inkProgress = 0;
+function renderInk(p) {
+  inkProgress = Math.max(inkProgress, Math.min(1, p));
+  drawBoard?.(inkProgress);
+  if (inkProgress === 1) drawBoard = null;
+}
+function followVoice(beat, ms) {
+  if (!drawBoard) return;
+  const id = epoch,
+    start = performance.now();
+  const elapsed = beat.chunks.slice(0, chunk).join(" ").length;
+  const length = beat.chunks.join(" ").length || 1;
+  function frame() {
+    if (epoch !== id || !drawBoard) return;
+    const progress = Voice.isDone()
+      ? Math.min(1, (performance.now() - start) / ms)
+      : Voice.progress(ms / 1000);
+    renderInk(
+      (elapsed + progress * (beat.chunks[chunk]?.length || length)) /
+        (length * 0.83),
+    );
+    if (drawBoard) inkFrame = requestAnimationFrame(frame);
+  }
+  frame();
+}
+
 function paint(b) {
   if (shown === b) return;
+  const previous = shown;
   shown = b;
+  inkProgress = 0;
+  drawBoard = null;
   byId("heading").textContent = b.title;
   const marks = byId("milestones"),
     sections = [...new Set(course.map((c) => c.sheet))],
@@ -89,6 +220,7 @@ function paint(b) {
     ...b.lines.map((l) => {
       const el = document.createElement("button");
       el.type = "button";
+      if (previous?.lines.includes(l)) el.dataset.prior = "";
       el.className = "ink-line";
       el.title = "Explain this line";
       el.onclick = () =>
@@ -100,10 +232,12 @@ function paint(b) {
       return el;
     }),
   );
+  let diagram;
   try {
-    illustration(byId("illustration"), b, (state, user) => {
+    diagram = illustration(byId("illustration"), b, (state, user) => {
       b.saved = state;
       if (user) {
+        renderInk(1);
         b.lastInteraction = Date.now();
         log.push(state);
         if (log.length > 8) log.shift();
@@ -113,14 +247,55 @@ function paint(b) {
     byId("illustration").replaceChildren();
     notify("This diagram could not load. The explanation will continue.");
   }
-  working.scrollTop = working.scrollHeight;
+  fitBoard();
+  if (b.scene) diagram = sceneInk(byId("illustration"));
+  const fresh = Array.from(working.children).filter(
+    (el, i) => !previous?.lines.includes(b.lines[i]),
+  );
+  const lines = fresh.map(revealLine);
+  drawBoard = (p) => {
+    diagram?.(p);
+    lines.forEach((draw, i) =>
+      draw(Math.max(0, Math.min(1, p * lines.length - i))),
+    );
+  };
+  renderInk(matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0);
 }
-function speakLine(text, after) {
+window.addEventListener("resize", () => {
+  renderInk(1);
+  fitBoard();
+});
+let pauseRequested = false,
+  resumeAction = null,
+  reading = false;
+function pauseState() {
+  const button = byId("freeze");
+  button.classList.toggle("pending", pauseRequested);
+  button.classList.toggle("paused", paused);
+  button.title = paused
+    ? "Resume"
+    : pauseRequested
+      ? "Cancel pause"
+      : "Pause after this sentence";
+  button.setAttribute("aria-label", button.title);
+  if (paused) mode("Paused");
+  else if (pauseRequested) mode("Pausing");
+}
+function pauseAtBoundary(after) {
+  if (!pauseRequested) {
+    after();
+    return;
+  }
+  pauseRequested = false;
+  paused = true;
+  resumeAction = after;
+  pauseState();
+}
+function speakLine(text, after, beat = null) {
   const id = epoch,
     start = performance.now(),
     duration = Math.max(1700, text.split(/\s+/).length * (slow ? 490 : 335));
-  caption.textContent = text;
-  caption.scrollTop = 0;
+  reading = true;
   mode("Speaking");
   let finished = false;
   function end() {
@@ -128,15 +303,30 @@ function speakLine(text, after) {
     finished = true;
     clearTimeout(watchdog);
     mode(micOn ? "Listening" : "Ready");
-    const delay = /[?]$/.test(text) ? 850 : /[,;]$/.test(text) ? 160 : 320;
-    timer = setTimeout(
-      after,
-      delay + Math.max(0, duration - (performance.now() - start)),
-    );
+    const silent =
+      !Voice.available() || Voice.isBlocked() || !Voice.hasStarted();
+    const delay = silent
+      ? Math.max(0, duration - (performance.now() - start))
+      : /[?]$/.test(text)
+        ? 240
+        : 55;
+    timer = setTimeout(() => {
+      if (id !== epoch) return;
+      reading = false;
+      if (beat) {
+        const through = beat.chunks.slice(0, chunk + 1).join(" ").length;
+        renderInk(through / Math.max(1, beat.chunks.join(" ").length * 0.83));
+      }
+      pauseAtBoundary(after);
+    }, delay);
   }
   watchdog = setTimeout(
-    () => {
+    function checkNarration() {
       if (id === epoch) {
+        if (Voice.isPlaying()) {
+          watchdog = setTimeout(checkNarration, 2000);
+          return;
+        }
         Voice.cancel();
         end();
       }
@@ -145,6 +335,7 @@ function speakLine(text, after) {
   );
   Voice.setRate(slow ? 0.88 : 1.18);
   Voice.speak(text, end);
+  if (beat) followVoice(beat, duration);
 }
 function playPart() {
   halt();
@@ -153,43 +344,47 @@ function playPart() {
   paint(b);
   const next = b.chunks[chunk + 1] || course[index + 1]?.chunks[0];
   if (next) Voice.preload(next);
-  speakLine(b.chunks[chunk] || b.title, () => {
-    if (chunk + 1 < b.chunks.length) {
-      chunk++;
-      playPart();
-      return;
-    }
-    if (
-      index < course.length - 1 &&
-      b.saved &&
-      Date.now() - b.lastInteraction < 3000
-    ) {
-      timer = setTimeout(() => {
-        if (!paused) jump(Math.min(index + 1, course.length - 1));
-      }, 3500);
-      return;
-    }
-    if (index === course.length - 1) {
-      if (!completed) recordActivity(true);
-      completed = true;
-      mode("Ready");
-      if (byId("drawer").querySelector("a"))
-        notify("Lesson complete. Open the outline for practice questions.");
-      return;
-    }
-    index++;
-    chunk = 0;
-    if (
-      micOn &&
-      b.sheet !== course[index].sheet &&
-      boundaries.size < 2 &&
-      !boundaries.has(b.sheet) &&
-      !b.section
-    ) {
-      boundaries.add(b.sheet);
-      askTutor("", "boundary", b);
-    } else playPart();
-  });
+  speakLine(
+    b.chunks[chunk] || b.title,
+    () => {
+      if (chunk + 1 < b.chunks.length) {
+        chunk++;
+        playPart();
+        return;
+      }
+      if (
+        index < course.length - 1 &&
+        b.saved &&
+        Date.now() - b.lastInteraction < 3000
+      ) {
+        timer = setTimeout(() => {
+          if (!paused) jump(Math.min(index + 1, course.length - 1));
+        }, 3500);
+        return;
+      }
+      if (index === course.length - 1) {
+        if (!completed) recordActivity(true);
+        completed = true;
+        mode("Ready");
+        if (byId("drawer").querySelector("a"))
+          notify("Lesson complete. Open the outline for practice questions.");
+        return;
+      }
+      index++;
+      chunk = 0;
+      if (
+        micOn &&
+        b.sheet !== course[index].sheet &&
+        boundaries.size < 2 &&
+        !boundaries.has(b.sheet) &&
+        !b.section
+      ) {
+        boundaries.add(b.sheet);
+        askTutor("", "boundary", b);
+      } else playPart();
+    },
+    b,
+  );
 }
 function jump(i, c = 0) {
   if (!course[i]) return;
@@ -197,7 +392,10 @@ function jump(i, c = 0) {
   index = i;
   chunk = c;
   paused = false;
-  byId("freeze").textContent = "Pause";
+  shown = null;
+  pauseRequested = false;
+  resumeAction = null;
+  pauseState();
   playPart();
 }
 async function askTutor(text, intent, b = course[index]) {
@@ -209,7 +407,7 @@ async function askTutor(text, intent, b = course[index]) {
   halt();
   const id = epoch;
   mode("Thinking");
-  if (text) caption.textContent = text;
+
   if (text) {
     recent.push(text);
     if (recent.length > 3) recent.shift();
@@ -237,7 +435,7 @@ async function askTutor(text, intent, b = course[index]) {
       throw Error(data.error || "No explanation was returned.");
     questionId = data.question_id || null;
     detours.push({ text, reply });
-    const parts = reply.split(/(?<=[.!?])\s+/);
+    const parts = sentenceParts(reply);
     function respond() {
       if (parts.length) speakLine(parts.shift(), respond);
       else timer = setTimeout(playPart, data.move === "ask_open" ? 4500 : 400);
@@ -296,12 +494,21 @@ byId("slower").onclick = (e) => {
   Voice.setRate(slow ? 0.88 : 1.18);
 };
 byId("freeze").onclick = () => {
-  paused = !paused;
-  byId("freeze").textContent = paused ? "Resume" : "Pause";
-  if (paused) halt();
-  else {
-    drawer.close();
-    playPart();
+  if (!course.length) return;
+  if (paused) {
+    paused = false;
+    const resume = resumeAction || playPart;
+    resumeAction = null;
+    pauseState();
+    resume();
+  } else if (reading) {
+    pauseRequested = !pauseRequested;
+    pauseState();
+  } else {
+    halt();
+    paused = true;
+    pauseRequested = false;
+    pauseState();
   }
 };
 byId("expand").onclick = async () => {
@@ -320,7 +527,8 @@ document.onfullscreenchange = () =>
     ? "Exit fullscreen"
     : "Fullscreen");
 document.addEventListener("keydown", (e) => {
-  if (!course.length || drawer.open || e.target.closest("button,input,a,.grip")) return;
+  if (!course.length || drawer.open || e.target.closest("button,input,a,.grip"))
+    return;
   if (e.key === " ") {
     e.preventDefault();
     byId("freeze").click();
@@ -351,7 +559,7 @@ function failed(message) {
   }
   byId("studio").classList.remove("preparing");
   byId("heading").textContent = "Lesson unavailable";
-  caption.textContent = cleanInk(message);
+  byId("notice").textContent = cleanInk(message);
   const retry = document.createElement("button");
   retry.textContent = "Redraw lesson";
   retry.onclick = async () => {

@@ -42,7 +42,7 @@ window.Voice = (function () {
   function cancel() {
     token++;                       // invalidate any in-flight server fetch
     stopAudio();
-    if (hasBrowser()) speechSynthesis.cancel();
+    if (hasBrowser() && speechSynthesis.speaking) speechSynthesis.cancel();
     done = true;
     paused = false;
   }
@@ -89,7 +89,6 @@ window.Voice = (function () {
   function browserSpeak(text, tk, onEnd) {
     if (!hasBrowser() || !text) { done = true; if (onEnd) onEnd(); return; }
     speechPath = "browser";
-    speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = rate;
     lineLength = text.length;
@@ -154,6 +153,11 @@ window.Voice = (function () {
   }
 
   async function serverSpeak(text, tk, onEnd) {
+    if(preloading.has(text)){
+      await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,350))]);
+      if(tk!==token)return;
+      if(!clips.has(text)){browserSpeak(text,tk,onEnd);return}
+    }
     const remembered = clipFor(text);
     if (remembered) { playClip(remembered, text, tk, onEnd); return; }
     try {
@@ -162,6 +166,7 @@ window.Voice = (function () {
         headers: csrfHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ text }),
       });
+      if (tk !== token) return;
       if (resp.status === 204) {          // server narrator is still generating this line
         browserSpeak(text, tk, onEnd);    // speak it now; don't blacklist the server
         return;
@@ -183,7 +188,7 @@ window.Voice = (function () {
     if (!text) { done = true; speechPath = null; if (onEnd) onEnd(); return; }
     const tk = ++token;
     stopAudio();
-    if (hasBrowser()) speechSynthesis.cancel();
+    if (hasBrowser() && speechSynthesis.speaking) speechSynthesis.cancel();
     done = false;
     beginLine();
     if (useServer() && Date.now() >= serverDownUntil) serverSpeak(text, tk, onEnd);
@@ -192,14 +197,13 @@ window.Voice = (function () {
 
   // The line a scrub or a resume is about to need should already be paid for: a lesson
   // whose clock waits on a round trip is a lesson whose hand stops moving.
-  const preloading = new Set();
+  const preloading = new Map();
 
   function preload(text) {
     const line = String(text || "").trim();
     if (!line || !useServer() || clips.has(line) || preloading.has(line)) return;
     if (Date.now() < serverDownUntil) return;
-    preloading.add(line);
-    fetch("/api/tts", {
+    const job=fetch("/api/tts", {
       method: "POST",
       headers: csrfHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ text: line }),
@@ -210,7 +214,8 @@ window.Voice = (function () {
     }).then((blob) => {
       if (!clips.has(line)) rememberClip(line, URL.createObjectURL(blob));
     }).catch(() => { /* spoken later, fetched then */ })
-      .then(() => { preloading.delete(line); });
+      .finally(() => { preloading.delete(line); });
+    preloading.set(line,job);
   }
 
   return {
@@ -226,9 +231,12 @@ window.Voice = (function () {
       if (speechPath === "clip" && audioEl && isFinite(audioEl.duration) && audioEl.duration > 0)
         return Math.min(0.999, audioEl.currentTime / audioEl.duration);
       // Word boundaries are preferred. Browsers without them use a bounded estimate.
-      return Math.min(0.98, wordProgress > 0 ? wordProgress : elapsed() / Math.max(1, estimatedSeconds));
+      return Math.min(0.98, Math.max(wordProgress, elapsed() / Math.max(1, estimatedSeconds * rate)));
     },
     preload,
+    hasStarted: () => started,
+    isPlaying: () => started && !done && (audioEl ? !audioEl.paused && !audioEl.ended
+      : hasBrowser() && speechSynthesis.speaking),
     isDone: () => done,
     isBlocked: () => blocked,
     available: () => useServer() || hasBrowser(),

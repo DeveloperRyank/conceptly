@@ -140,8 +140,20 @@ function prepareCourse(data, subject, topic) {
     guide.title = guide.title.split(" · ")[0];
     const first = sheets.findIndex((s) => !s.section);
     const topicTitle = guide.title;
-    const core = sheets.filter((s) => !s.section && s.title).slice(0, 3);
+    const objectiveTitle = /^(?:lesson |learning )?(?:objectives?|goals?)\b/i;
+    const existing = sheets.find((s) => objectiveTitle.test(s.title));
+    const used = new Set([topicTitle.toLowerCase()]);
+    const core = sheets
+      .filter((s) => {
+        const key = s.title.toLowerCase().trim();
+        if (s.section || !key || used.has(key) || objectiveTitle.test(key))
+          return false;
+        used.add(key);
+        return true;
+      })
+      .slice(0, 3);
     if (
+      !existing &&
       core.length &&
       !guide.beats.some((b) => b.figure?.name === "concept_map")
     ) {
@@ -152,7 +164,7 @@ function prepareCourse(data, subject, topic) {
         beats: [
           {
             title,
-            text: topicTitle + ". " + goals.map((g) => g.text).join(". ") + ".",
+            text: goals.map((g) => g.text).join(". ") + ".",
             lines: goals,
             actions: [],
           },
@@ -163,15 +175,12 @@ function prepareCourse(data, subject, topic) {
     if (!guide.beats.some((b) => b.figure?.name === "concept_map")) {
       const point = Math.max(1, first + 2);
       sheets.splice(point, 0, guide);
-    } else {
+    } else if (!existing) {
       guide.title = "Lesson objectives";
       const map = guide.beats.find((b) => b.figure)?.figure.labels;
       if (map?.a)
         guide.beats[0].text =
-          topicTitle +
-          ". " +
-          [map.a, map.b, map.c].filter(Boolean).join(". ") +
-          ".";
+          [...new Set([map.a, map.b, map.c].filter(Boolean))].join(". ") + ".";
       sheets.unshift(guide);
     }
   }
@@ -255,9 +264,7 @@ function prepareCourse(data, subject, topic) {
           .concat(next)
           .slice(b.scene || b.figure || b.actions.length ? -1 : -3);
         const words = b.text || next.map((l) => l.text).join(". ") || b.title;
-        const chunks = words
-          .split(/(?<=[.!?])\s+/)
-          .flatMap((s) => s.match(/.{1,94}(?:\s+|$)|\S+/gu) || [s]);
+        const chunks = sentenceParts(words);
         course.push({
           ...b,
           sheet,
@@ -270,66 +277,112 @@ function prepareCourse(data, subject, topic) {
   }
   return course;
 }
-function typeset(el, value) {
+function sentenceParts(text) {
+  // Never split decimal numbers, abbreviations or a long sentence at a character limit.
+  return text
+    .split(/(?<!\b(?:e\.g|i\.e|Dr|Mr|Mrs|Fig|No|vs)\.)(?<=[.!?])\s+/i)
+    .map(cleanInk)
+    .filter(Boolean);
+}
+
+function formulaSource(raw, chemistry) {
+  let value = raw
+    .trim()
+    .replace(/[₀-₉]+/gu, (sub) => {
+      const digits = Array.from(sub, (n) => n.charCodeAt(0) - 8320).join("");
+      return chemistry ? digits : "_{" + digits + "}";
+    })
+    .replace(
+      /[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu,
+      (exponent) =>
+        "^{" + exponent.normalize("NFKC").replaceAll("−", "-") + "}",
+    );
+  if (chemistry)
+    return "\\ce{" + value.replaceAll("→", "->").replaceAll("⇌", "<=>") + "}";
+  return value
+    .replaceAll("−", "-")
+    .replaceAll("×", "\\times ")
+    .replaceAll("÷", "\\div ")
+    .replaceAll("π", "\\pi ")
+    .replaceAll("≤", "\\le ")
+    .replaceAll("≥", "\\ge ")
+    .replaceAll("≠", "\\ne ")
+    .replaceAll("±", "\\pm ")
+    .replace(/√\(([^()]+)\)/g, "\\sqrt{$1}")
+    .replace(/√(\d+(?:\.\d+)?|[a-z])/gi, "\\sqrt{$1}")
+    .replace(/\^\(([^()]+)\)/g, "^{$1}")
+    .replace(/\^([+-]?\d{2,}|-\d+)/g, "^{$1}")
+    .replace(/\(([^()]+)\)\s*\/\s*\(([^()]+)\)/g, "\\frac{$1}{$2}")
+    .replace(
+      /(^|[=+\s])(\d+|[A-Za-z])\/(\d+|[a-zA-Z])(?=$|[\s,;=])/g,
+      "$1\\frac{$2}{$3}",
+    );
+}
+
+function typeset(el, value, subject = SUBJECT) {
   const text = cleanInk(value);
-  el.textContent = text;
-  if (!window.katex) return;
-  // Inline math and chemical formulas within prose share the same safe renderer.
-  const parts = text.split(
-    /(\$[^$]+\$|\b(?:[A-Z][a-z]?[₀-₉0-9]*){2,}(?:[⁰-⁹⁺⁻]+)?(?=\s|[.,;:]|$))/gu,
-  );
-  if (
-    !text.includes("→") &&
-    parts.length > 1 &&
-    parts.some((v, i) => i % 2 === 0 && v.trim())
-  ) {
-    el.replaceChildren();
-    parts.forEach((part, i) => {
-      if (i % 2 === 0 || (!part.startsWith("$") && SUBJECT !== "chemistry")) {
-        el.append(part);
-        return;
-      }
-      const span = document.createElement("span");
-      el.append(span);
-      const formula = part.startsWith("$")
-        ? part.slice(1, -1)
-        : "\\ce{" + part.replace(/[₀-₉]/g, (n) => n.charCodeAt(0) - 8320) + "}";
-      try {
-        katex.render(formula, span, {
-          trust: false,
-          maxExpand: 200,
-          maxSize: 4,
-        });
-      } catch {
-        span.textContent = part;
-      }
-    });
-    return;
-  }
-  const chemical =
-    SUBJECT === "chemistry" &&
-    /^[A-Z0-9][A-Za-z0-9 +()→=^-]*$/.test(text) &&
-    /→|^[A-Z][a-z]?\d/.test(text);
-  const math =
-    /^[-+\d\sA-Za-z=×÷()²³√π.^/−]+$/.test(text) &&
-    /[=×÷]/.test(text) &&
-    !/[a-z]{4}/i.test(text);
-  if (chemical || math || /^\$.*\$$/.test(text)) {
+  el.replaceChildren();
+  function math(raw, chemical = false) {
+    const span = document.createElement("span");
     try {
-      katex.render(
-        chemical
-          ? "\\ce{" + text.replaceAll("→", "->") + "}"
-          : text
-              .replace(/^\$|\$$/g, "")
-              .replaceAll("²", "^2")
-              .replaceAll("³", "^3"),
-        el,
-        { trust: false, maxExpand: 200, maxSize: 4 },
-      );
+      katex.render(formulaSource(raw, chemical), span, {
+        trust: false,
+        maxExpand: 200,
+        maxSize: 4,
+        strict: "ignore",
+      });
+      el.append(span);
     } catch {
-      el.textContent = text;
+      el.append(raw);
     }
   }
+  function plain(source) {
+    if (subject === "chemistry") {
+      // Match complete reactions before individual ions, including state symbols.
+      const species = String.raw`(?:\d+\s*)?(?:[A-Z][a-z]?[₀-₉0-9]*|\([A-Z][A-Za-z₀-₉0-9]*\)[₀-₉0-9]*)+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|\^\d*[+-]|[+-](?![A-Za-z]))?(?:\((?:aq|s|g|l)\))?`;
+      const pattern = new RegExp(
+        "\\b" + species + "(?:\\s*(?:→|⇌|\\+)\\s*" + species + ")*(?![a-z])",
+        "gu",
+      );
+      let at = 0;
+      for (const m of source.matchAll(pattern)) {
+        if (!/[₀-₉0-9⁺⁻→⇌+()-]|[A-Z].*[A-Z]/.test(m[0])) continue;
+        el.append(source.slice(at, m.index));
+        math(m[0], true);
+        at = m.index + m[0].length;
+      }
+      el.append(source.slice(at));
+      return;
+    }
+    if (!["physics", "mathematics"].includes(subject)) {
+      el.append(source);
+      return;
+    }
+    // Preserve prose and typeset the mathematical runs embedded in it.
+    for (const part of source.split(/([A-Za-z]{3,}|[,;:!?]|\.(?!\d))/)) {
+      if (!part) continue;
+      if (!/[=×÷√²³⁰¹⁴-⁹π≤≥≠±^₀-₉]|[\w)]\/[\w(]/.test(part)) {
+        el.append(part);
+        continue;
+      }
+      el.append(part.match(/^\s*/)[0]);
+      math(part);
+      el.append(part.match(/\s*$/)[0]);
+    }
+  }
+  const tokens = /\$\$([\s\S]+?)\$\$|\$([^$]+)\$|\\\((.+?)\\\)|\\\[(.+?)\\\]/g;
+  let offset = 0;
+  for (const m of text.matchAll(tokens)) {
+    plain(text.slice(offset, m.index));
+    math(m.slice(1).find(Boolean));
+    offset = m.index + m[0].length;
+  }
+  const tail = text.slice(offset);
+  if (
+    /\\(?:frac|dfrac|sqrt|ce|begin|times|text|left|pi|theta|cdot)\b/.test(tail)
+  )
+    math(tail);
+  else plain(tail);
 }
 function illustration(host, b, report) {
   host.dispose?.();
@@ -357,8 +410,9 @@ function illustration(host, b, report) {
       ]
     : b.actions;
   wb.plan = wbLegacyPlan(wb, { actions });
-  wb.render(wb.plan.total);
-  svg
-    .querySelectorAll("text")
-    .forEach((t) => (t.textContent = cleanInk(t.textContent)));
+  for (const item of wb.plan.scenes[0].items) {
+    if (item.chars)
+      item.chars = item.chars.filter((c) => c.ch === " " || cleanInk(c.ch));
+  }
+  return (progress) => wb.render(progress * wb.plan.total);
 }
