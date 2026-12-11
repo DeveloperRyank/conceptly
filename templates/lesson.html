@@ -16,7 +16,14 @@
             <circle class="flask-bubble" cx="58" cy="66" r="3"/><circle class="flask-bubble second" cx="70" cy="88" r="2"/>
           </g>
           <g class="loader-atom" transform="translate(250 62)" fill="none" stroke="currentColor" stroke-width="2">
-            <g class="atom-orbits"><ellipse rx="49" ry="18"/><ellipse rx="49" ry="18" transform="rotate(60)"/><ellipse rx="49" ry="18" transform="rotate(120)"/></g>
+            <g class="atom-orbits">
+              {% for angle in [0, 60, 120] %}
+              <g transform="rotate({{ angle }})">
+                <ellipse rx="49" ry="18"/>
+                <ellipse class="electron" rx="49" ry="18" pathLength="100"/>
+              </g>
+              {% endfor %}
+            </g>
             <circle r="5" fill="currentColor" stroke="none"/>
           </g>
         </svg>

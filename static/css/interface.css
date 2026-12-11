@@ -509,13 +509,22 @@ main h1 .hand-accent,.lh-loud { text-shadow:0 0 28px rgba(255,107,87,.3); }
 .load-title { font-size:1.4rem; }
 .load-sub { font-size:1rem; line-height:1.6; }
 @media(prefers-reduced-motion:no-preference) {
- .atom-orbits { animation:atom-turn 8s linear infinite; }
- .flask-bubble { animation:bubble-rise 2s ease-in-out infinite; }
- .flask-bubble.second { animation-delay:1s; }
- .flask-liquid { animation:liquid-sway 2.5s ease-in-out infinite alternate; transform-origin:62px 80px; }
+ .loader-flask { transform-origin:62px 70px; animation:flask-rock 2.4s ease-in-out infinite; }
+ .atom-orbits { animation:atom-turn 5s linear infinite; }
+ .electron { stroke:var(--coral); stroke-width:7; stroke-dasharray:.1 99.9; animation:electron-loop 2s linear infinite; }
+ .atom-orbits g:nth-child(2) .electron { animation-delay:-.7s; }
+ .atom-orbits g:nth-child(3) .electron { animation-delay:-1.4s; }
+ @keyframes electron-loop { to { stroke-dashoffset:-100; } }
+ @keyframes flask-rock {
+   0%,100% { transform:translateY(3px) rotate(-8deg); }
+   50% { transform:translateY(-5px) rotate(8deg); }
+ }
+ .flask-bubble { animation:bubble-rise 1.4s ease-in-out infinite; }
+ .flask-bubble.second { animation-delay:-.7s; }
+ .flask-liquid { animation:liquid-sway 1.2s ease-in-out infinite alternate; transform-origin:62px 80px; }
  @keyframes atom-turn { to { transform:rotate(360deg); } }
  @keyframes bubble-rise { 0% { opacity:0; transform:translateY(6px); } 30% { opacity:1; } 100% { opacity:0; transform:translateY(-18px); } }
- @keyframes liquid-sway { to { transform:rotate(6deg); } }
+ @keyframes liquid-sway { from { transform:rotate(10deg); } to { transform:rotate(-10deg); } }
 }
 .lesson-stage:fullscreen,.lesson-stage.expanded-lesson { background:var(--navy); width:100%; height:100%; overflow:auto; padding:16px; box-sizing:border-box; }
 .lesson-stage.expanded-lesson { position:fixed; inset:0; z-index:1000; }
