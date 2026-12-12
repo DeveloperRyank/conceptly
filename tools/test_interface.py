@@ -63,18 +63,16 @@ def main():
                                             style('.electron').strokeDashoffset, style('.flask-bubble').transform,
                                             style('.loader-flask').opacity, style('.loader-atom').opacity];
                                 }""")
-                            before=sample()
-                            page.wait_for_timeout(350)
-                            after=sample()
-                            assert before==after, (before,after)
-                            page.emulate_media(reduced_motion="no-preference")
-                            page.wait_for_timeout(150)
-                            before=sample()
-                            page.wait_for_timeout(350)
-                            after=sample()
-                            assert all(a!=b for a,b in zip(before[:4],after[:4])), (before,after)
+                            # The flask reverses direction, so two frames can be identical.
+                            for preference in ("reduce", "no-preference"):
+                                page.emulate_media(reduced_motion=preference)
+                                frames = [sample()]
+                                for delay in (140, 210):
+                                    page.wait_for_timeout(delay)
+                                    frames.append(sample())
+                                assert all(len(set(values)) > 1 for values in zip(*(frame[:4] for frame in frames))), frames
                             page.emulate_media(reduced_motion="reduce")
-                            page.locator('[data-enable-motion]').click()
+                            assert page.locator('[data-enable-motion],#lesson-motion').count()==0
                             page.wait_for_timeout(150)
                             before=sample()
                             page.wait_for_timeout(250)
@@ -90,13 +88,15 @@ def main():
                         assert page.evaluate("inkProgress>0 && !!shown && !byId('notice').textContent")
                         assert not page.locator('#lesson-loader').is_visible()
                         # Cached lessons use exactly the same first-ink handoff.
+                        page.emulate_media(reduced_motion='reduce')
                         page.goto(base+'/lesson/mathematics/volume_area')
                         page.locator('#studio:not(.preparing)').wait_for()
                         assert page.evaluate("inkProgress>0 && !!shown && !byId('notice').textContent")
-                        page.emulate_media(reduced_motion='reduce')
-                        page.evaluate("document.querySelector('#drawer').showModal()")
-                        page.locator('#lesson-motion').click()
-                        assert page.evaluate("ConceptMotion.lessonStill()")
+                        sample_player = "[inkProgress,document.querySelector('#orb canvas').toDataURL()]"
+                        first = page.evaluate(sample_player)
+                        page.wait_for_timeout(280)
+                        later = page.evaluate(sample_player)
+                        assert first[0] < later[0] and first[1] != later[1]
                         page.goto(base+'/')
                         avatar=page.locator('.profile-circle')
                         assert avatar.inner_text().strip()=='AT'

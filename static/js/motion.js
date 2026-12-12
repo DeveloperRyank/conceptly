@@ -1,21 +1,5 @@
 window.ConceptMotion = (() => {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  // Only an explicit lesson preference can override the device setting.
-  const preference = "conceptly.lesson.motion";
-  const html = document.documentElement;
-  try {
-    if (localStorage.getItem(preference) === "on") html.dataset.lessonMotion = "on";
-  } catch {}
-  const lessonStill = () => reduced.matches && html.dataset.lessonMotion !== "on";
-  function setLessonMotion(enabled) {
-    if (enabled) html.dataset.lessonMotion = "on";
-    else delete html.dataset.lessonMotion;
-    try {
-      if (enabled) localStorage.setItem(preference, "on");
-      else localStorage.removeItem(preference);
-    } catch {}
-    window.dispatchEvent(new Event("lessonmotionchange"));
-  }
   function point(el, e) {
     const b = el.getBoundingClientRect();
     const x = e ? e.clientX - b.left : b.width / 2,
@@ -159,7 +143,6 @@ window.ConceptMotion = (() => {
         this.sync();
       });
       reduced.addEventListener("change", this.sync);
-      window.addEventListener("lessonmotionchange", this.sync);
     }
     set(state) {
       this.state = state;
@@ -206,7 +189,7 @@ window.ConceptMotion = (() => {
       return Math.min(1, 7 * Math.sqrt(sum / this.buffer.length));
     }
     draw(now) {
-      const still = this.canvas.closest("#studio") ? lessonStill() : reduced.matches,
+      const still = !this.canvas.closest("#studio") && reduced.matches,
         t = still ? 0 : now / 1000,
         thinking = this.state === "thinking";
       const gate =
@@ -275,10 +258,9 @@ window.ConceptMotion = (() => {
       this.stop();
       cancelAnimationFrame(this.frame);
       reduced.removeEventListener("change", this.sync);
-      window.removeEventListener("lessonmotionchange", this.sync);
       this.disconnectMic();
       this.output?.disconnect();
     }
   }
-  return { lessonStill, setLessonMotion, Bloom, Halo, Ring, SpringToggle, SlidingPill, Orb };
+  return { Bloom, Halo, Ring, SpringToggle, SlidingPill, Orb };
 })();

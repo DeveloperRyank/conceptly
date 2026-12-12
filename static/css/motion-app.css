@@ -273,7 +273,7 @@ body #studio #orb.cm-ring {
   pointer-events: none;
 }
 #studio .grip:not(.used) circle:nth-child(2) {
-  animation: cm-hint 2s ease-in-out infinite;
+  animation: cm-hint 2s ease-in-out infinite !important;
 }
 @keyframes cm-hint {
   50% {
@@ -303,8 +303,7 @@ body #studio #orb.cm-ring {
     opacity: 1;
     transform: none;
   }
-  body .cm-ring.cm-spin::after,
-  #studio .grip:not(.used) circle:nth-child(2) {
+  body .cm-ring.cm-spin::after {
     animation: none !important;
   }
 }

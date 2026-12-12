@@ -19,7 +19,7 @@ The base template loads motion-app.css and motion-app.js on every page. Inserted
 | Lesson | Canvas orb, analyser input and narration, state labels, controls, drawer, inline simulation grips until used, answer feedback, notices and icon tooltips. Flask and atom stay on the loading screen. |
 | Status | Chips and inline errors enter softly. Timed lesson notices and custom tooltips fade out. The app has no separate toast queue. |
 
-Reduced motion uses static states. The reference conic ring uses a registered angle on small controls only and stays static without registration. The orb draws only while intersecting and visible. Speech synthesis fallback has no audio stream and uses a synthetic speaking envelope. Muting is applied when microphone echo cancellation is unavailable.
+Reduced motion uses static states outside lessons. The lesson loader, board ink, simulation handles and tutor orb animate with either device preference. The reference conic ring uses a registered angle on small controls only and stays static without registration. The orb draws only while intersecting and visible. Speech synthesis fallback has no audio stream and uses a synthetic speaking envelope. Muting is applied when microphone echo cancellation is unavailable.
 
 ## Verification
 

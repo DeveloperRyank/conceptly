@@ -33,21 +33,6 @@ body #lesson-loader h2, #studio #lesson-loader h2 {
 #lesson-loader .loading-dot { display:inline-block; color:#8df6dc; }
 #lesson-loader .loading-dot:nth-child(2) { color:#ff897c; }
 #lesson-loader .loading-dot:last-child { color:#ffd477; }
-#lesson-loader [data-enable-motion], #lesson-motion { display:none; }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-lesson-motion]) #lesson-loader [data-enable-motion],
-  #studio #lesson-motion {
-    display:block;
-    margin:8px auto;
-    font:500 15px "DM Sans",sans-serif;
-    border:1px solid #ff897c99;
-    border-radius:24px;
-    padding:10px 18px;
-    background:#142542;
-    color:#f6f3ee;
-  }
-}
-
 html :is(#studio,body) #lesson-loader .loader-flask { animation: lab-mix 1.8s ease-in-out infinite !important; }
 html :is(#studio,body) #lesson-loader .flask-liquid { animation: lab-liquid 1.8s ease-in-out infinite !important; }
 html :is(#studio,body) #lesson-loader .flask-bubble { animation: lab-rise 1.45s ease-out var(--offset,0s) infinite !important; }
@@ -57,10 +42,6 @@ html :is(#studio,body) #lesson-loader .wave-point { animation: lab-wave 1.85s li
 html :is(#studio,body) #lesson-loader .loading-dot { animation: lab-dot 1.5s ease-in-out infinite !important; }
 html :is(#studio,body) #lesson-loader .loading-dot:nth-child(2) { animation-delay:.16s !important; }
 html :is(#studio,body) #lesson-loader .loading-dot:last-child { animation-delay:.32s !important; }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-lesson-motion]) :is(#studio,body) #lesson-loader * { animation-name:none !important; }
-
-}
 @keyframes lab-mix {
   0%,100% { transform:translateY(3px) rotate(-14deg); }
   50% { transform:translateY(-6px) rotate(14deg); }

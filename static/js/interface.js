@@ -60,7 +60,3 @@
   window.addEventListener("pagehide", clear);
   window.addEventListener("keydown", e => { if (e.key === "Escape") clear(); });
 })();
-
-document.addEventListener("click", (event) => {
-  if (event.target.closest("[data-enable-motion]")) ConceptMotion.setLessonMotion(true);
-});

@@ -185,15 +185,13 @@ function renderInk(p) {
   inkProgress = Math.max(inkProgress, Math.min(1, p));
   drawBoard?.(inkProgress);
   // The hidden board has its final layout. Reveal it in the same paint as
-  // the first ink, including when speech is buffering or motion is reduced.
+  // the first ink, even when speech is buffering.
   if (shown && inkProgress > 0 && byId("studio").classList.contains("preparing"))
     byId("studio").classList.remove("preparing");
   if (inkProgress === 1) drawBoard = null;
 }
 function followVoice(beat, ms) {
   if (!drawBoard) return;
-  if (ConceptMotion.lessonStill())
-    return renderInk(1);
   const id = epoch,
     start = performance.now();
   const elapsed = beat.chunks.slice(0, chunk).join(" ").length;
@@ -322,7 +320,7 @@ function paint(b) {
       draw(Math.max(0, Math.min(1, (p / share) * lines.length - i))),
     );
   };
-  renderInk(ConceptMotion.lessonStill() ? 1 : 0);
+  renderInk(0);
 }
 function refitInk() {
   if (!shown) return;
@@ -733,7 +731,6 @@ document.addEventListener("pointerdown", () => {
 });
 document.querySelectorAll("#studio .orb-key").forEach((key) =>
   key.addEventListener("click", () => {
-    if (ConceptMotion.lessonStill()) return;
     key.animate(
       [
         { transform: "scale(.88)" },
@@ -751,15 +748,6 @@ document.querySelectorAll("#studio .orb-key").forEach((key) =>
         );
   }),
 );
-const motionChoice = byId("lesson-motion");
-function updateMotionChoice() {
-  motionChoice.textContent = ConceptMotion.lessonStill() ? "Play animations" : "Use reduced motion";
-  if (ConceptMotion.lessonStill()) renderInk(1);
-}
-motionChoice.onclick = () => ConceptMotion.setLessonMotion(ConceptMotion.lessonStill());
-window.addEventListener("lessonmotionchange", updateMotionChoice);
-updateMotionChoice();
-
 function load(data) {
   course = prepareCourse(data, SUBJECT, TOPIC);
   if (!course.length) throw Error("This lesson has no playable steps.");

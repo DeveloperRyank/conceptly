@@ -78,7 +78,7 @@ class Whiteboard {
     this.sceneAt = -1;
     this.nodes = [];
     this.items = [];
-    this.reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.reduced = !svg.closest?.("#studio") && !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     svg.setAttribute("viewBox", `0 0 ${BOARD_W} ${BOARD_H}`);
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     svg.innerHTML = `
