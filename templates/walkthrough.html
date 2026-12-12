@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
-{% block title %}Walkthrough — {{ filename }}{% endblock %}
+{% block title %}Walkthrough · {{ filename }}{% endblock %}
 {% block content %}
 <div class="wt-head">
   <div class="eyebrow"><a href="{{ url_for('upload') }}" style="color: var(--coral);">← Uploads</a></div>
@@ -20,7 +20,7 @@
     <span class="concept-chip" id="q-concept" style="display:none;"></span>
   </div>
   <div class="wt-q-text" id="q-text"></div>
-  <div class="wt-q-src">From your paper — this is the question exactly as it was printed. The tutor teaches the idea behind it; nothing here is a new question.</div>
+  <div class="wt-q-src">From your paper · this is the question exactly as it was printed. The tutor teaches the idea behind it; nothing here is a new question.</div>
 </div>
 
 <div class="board-wrap">
@@ -29,7 +29,7 @@
     <div class="load-board">
       <div class="load-title" id="load-title">Reading the question on your paper…</div>
       <div class="load-bar"><i></i></div>
-      <div class="load-sub" id="load-sub">The tutor is preparing the board for this question — the first draw takes up to a minute.</div>
+      <div class="load-sub" id="load-sub">The tutor is preparing the board for this question · the first draw takes up to a minute.</div>
     </div>
   </div>
   <div class="overlay" id="load-error" style="display:none;">
@@ -41,12 +41,12 @@
   </div>
 </div>
 
-<p class="board-hint">The board keeps its real size on small screens — swipe it sideways, or turn your phone to landscape, to read the whole thing.</p>
+<p class="board-hint">The board keeps its real size on small screens · swipe it sideways, or turn your phone to landscape, to read the whole thing.</p>
 
 <div class="narration" id="narration"></div>
 
 <div class="sound-hint" id="sound-hint">
-  {{ icon("mute") }} Your browser is blocking sound — the walkthrough is playing silently. Tap anywhere to hear the tutor.
+  {{ icon("mute") }} Your browser is blocking sound · the walkthrough is playing silently. Tap anywhere to hear the tutor.
 </div>
 
 <div class="lesson-controls" id="wt-controls" style="visibility:hidden;">
@@ -65,14 +65,14 @@
 </div>
 
 <div class="wt-decide" id="decide">
-  <button class="btn gradient" id="btn-got" disabled>{{ icon("check") }} Got it — next question</button>
+  <button class="btn gradient" id="btn-got" disabled>{{ icon("check") }} Got it · next question</button>
   <button class="btn ghost" id="btn-diff" disabled>↻ Explain this differently</button>
   <span class="wt-decide-note" id="decide-note">The tutor finishes this explanation, then you decide.</span>
 </div>
 
 <div class="rec-card" id="wt-done" style="display:none; margin-top: 18px;">
   <div class="target">{{ icon("cap") }}</div>
-  <div class="rec-text">That's the whole paper — every question on it has been walked through, and your concept mastery has been updated as you went.</div>
+  <div class="rec-text">That's the whole paper · every question on it has been walked through, and your concept mastery has been updated as you went.</div>
   <a class="btn" href="{{ url_for('analytics') }}">See what changed</a>
 </div>
 
@@ -81,6 +81,7 @@
   const WT_ID = {{ wt_id | tojson }};
   const SUBJECT = {{ subject | tojson }};
   const START_INDEX = {{ start_index | tojson }};
+  const VOICE_SPACE = {{ voice_space | default(false) | tojson }};
   const SERVER_TTS = {{ server_tts | tojson }};
   const TOTAL = {{ questions | length | tojson }};
 </script>

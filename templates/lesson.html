@@ -46,7 +46,7 @@
 <div id="dock">
 {{ key('back-part','restart','Replay this part') }}
 {{ key('simplify','text-align-left','Explain more simply') }}
-<button type="button" id="orb" aria-label="Toggle hands-free conversation" aria-pressed="false" title="Toggle hands-free conversation"><i></i><svg viewBox="0 0 100 100" aria-hidden="true"><path/><path/><path/></svg><span id="mode">Ready</span></button>
+<button type="button" id="orb" aria-label="Toggle hands-free conversation" aria-pressed="false" title="Toggle hands-free conversation"><canvas width="160" aria-hidden="true"></canvas><span id="mode">Ready</span></button>
 {{ key('slower','gauge','Slower narration') }}
 <button type="button" class="orb-key" id="ask-step" aria-label="Ask a question" title="Ask a question"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 18l-3 3V7a4 4 0 014-4h10a4 4 0 014 4v7a4 4 0 01-4 4H6Z"/><path d="M7 9h10M7 13h6"/></svg></button>
 </div>
@@ -68,6 +68,7 @@
   const EXAM_URL = {{ url_for('exam', subject=subject, topic=topic) | tojson }};
   const INITIAL_STATUS = {{ status | tojson }};
   const INITIAL_ERROR = {{ error | tojson }};
+  const VOICE_SPACE = {{ voice_space | default(false) | tojson }};
   const SERVER_TTS = {{ server_tts | tojson }};
   const CONCEPT_NAMES = {{ concept_names | tojson }};
   const CACHE_SCOPE = {{ (student.id if student else 0) | tojson }};

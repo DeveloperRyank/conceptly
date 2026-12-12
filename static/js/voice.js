@@ -7,6 +7,7 @@
 // whiteboard can be positioned against the words instead of against a timer that drifts.
 
 window.Voice = (function () {
+  const space = typeof VOICE_SPACE !== "undefined" && VOICE_SPACE;
   let audioEl = null;
   let token = 0;
   let done = true;
@@ -90,15 +91,16 @@ window.Voice = (function () {
     if (!hasBrowser() || !text) { done = true; if (onEnd) onEnd(); return; }
     speechPath = "browser";
     const u = new SpeechSynthesisUtterance(text);
-    if (typeof TOPIC !== "undefined" && document.getElementById("studio")) {
+    {
       // Keep a consistent English speaker when server narration is unavailable.
       const choices = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
       const rank = v => (/natural|neural|premium|enhanced/i.test(v.name) ? 8 : 0)
-        + (/en-KE/i.test(v.lang) ? 4 : /en-GB/i.test(v.lang) ? 3 : 0)
+        + (/^en[-_]US/i.test(v.lang) ? 24 : 0) + (/\b(guy|david|aaron|alex|andrew|ryan|christopher|josh|male)\b/i.test(v.name) ? 14 : 0)
         + (v.default ? 1 : 0);
       const best = choices.sort((a,b) => rank(b)-rank(a))[0];
       if (best) u.voice = best;
-      u.lang = best?.lang || "en-GB";
+      u.lang = best?.lang || "en-US";
+      u.pitch = 1.16;
     }
     u.rate = rate;
     lineLength = text.length;
@@ -164,7 +166,7 @@ window.Voice = (function () {
 
   async function serverSpeak(text, tk, onEnd) {
     if(preloading.has(text)){
-      await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,850))]);
+      await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,space ? 8500 : 850))]);
       if(tk!==token)return;
       if(!clips.has(text)){browserSpeak(text,tk,onEnd);return}
     }
@@ -175,7 +177,7 @@ window.Voice = (function () {
         method: "POST",
         headers: csrfHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(5500),
+        signal: AbortSignal.timeout(space ? 10000 : 5500),
       });
       if (tk !== token) return;
       if (resp.status === 204) {          // server narrator is still generating this line
@@ -218,7 +220,7 @@ window.Voice = (function () {
       method: "POST",
       headers: csrfHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ text: line }),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(space ? 12000 : 6000),
     }).then((resp) => {
       if (resp.status === 204) throw new Error("still warming");  // not worth a URL yet
       if (!resp.ok) throw new Error("tts " + resp.status);

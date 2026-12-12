@@ -63,7 +63,7 @@ def main():
                             before=sample()
                             page.wait_for_timeout(350)
                             after=sample()
-                            assert before[:4]==after[:4] and before[4:]!=after[4:], (before,after)
+                            assert before==after, (before,after)
                             page.emulate_media(reduced_motion="no-preference")
                             page.wait_for_timeout(150)
                             before=sample()

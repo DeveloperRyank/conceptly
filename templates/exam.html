@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Exam Center — {{ name }}{% endblock %}
+{% block title %}Exam Center · {{ name }}{% endblock %}
 {% block content %}
 <div class="exam-top">
   <div class="eyebrow"><a href="{{ url_for('subject', subject=subject) }}" style="color: var(--coral);">← {{ subject_name(subject) }} topics</a></div>
@@ -7,7 +7,7 @@
     <h1>Exam Center</h1>
     <div class="exam-clock mono" id="exam-clock" title="Time on this paper">00:00</div>
   </div>
-  <p class="sub">{{ name }} · {{ questions | length }} {% if mcq %}SAT-style practice questions, each marked instantly against the answer key{% else %}{{ cur_name }} practice questions{% endif %}. Answer them all, hand the paper in, and marking runs in the background — you can leave the page and come back to your results.</p>
+  <p class="sub">{{ name }} · {{ questions | length }} {% if mcq %}SAT-style practice questions, each marked instantly against the answer key{% else %}{{ cur_name }} practice questions{% endif %}. Answer them all, hand the paper in, and marking runs in the background · you can leave the page and come back to your results.</p>
 </div>
 
 <div class="exam-shell">

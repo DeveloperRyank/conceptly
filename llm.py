@@ -38,7 +38,7 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = (os.environ.get("GEMINI_MODEL", "") or "gemini-3.5-flash").strip()
 GEMINI_TTS_MODEL = (os.environ.get("GEMINI_TTS_MODEL", "") or "gemini-3.8-flash-tts").strip()
-GEMINI_VOICE = (os.environ.get("GEMINI_VOICE", "") or "Kore").strip()
+GEMINI_VOICE = (os.environ.get("GEMINI_VOICE", "") or "Puck").strip()
 
 # Gemini flash is a *thinking* model: it spends hidden reasoning tokens before it
 # writes any visible output, which is the single biggest source of latency here.
@@ -63,7 +63,7 @@ CHAT_BUDGET = float(os.environ.get("LLM_CHAT_BUDGET_SECONDS", "240") or 240)
 # Ava is one of Microsoft's conversational-class neural voices — noticeably more
 # natural prosody than the older "General" voices (Sonia et al.), still free.
 TTS_PROVIDER = (os.environ.get("TTS_PROVIDER", "edge") or "edge").strip().lower()
-EDGE_VOICE = (os.environ.get("EDGE_TTS_VOICE", "") or "en-US-AvaNeural").strip()
+EDGE_VOICE = (os.environ.get("EDGE_TTS_VOICE", "") or "en-US-GuyNeural").strip()
 
 # Backwards-compatible name used elsewhere in the app for error messages.
 ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -447,7 +447,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 KOKORO_MODEL = os.environ.get("KOKORO_MODEL_PATH", "").strip() or os.path.join(BASE_DIR, "models", "kokoro-v1.0.onnx")
 KOKORO_VOICES = os.environ.get("KOKORO_VOICES_PATH", "").strip() or os.path.join(BASE_DIR, "models", "voices-v1.0.bin")
 KOKORO_WAV_DIR = os.environ.get("KOKORO_WAV_DIR", "").strip() or os.path.join(BASE_DIR, "data", "tts_cache")
-KOKORO_VOICE = (os.environ.get("KOKORO_VOICE", "") or "af_heart").strip()
+KOKORO_VOICE = (os.environ.get("KOKORO_VOICE", "") or "am_michael").strip()
 # Kokoro-82M takes 1.6-2.4x as long to generate a line of narration as it does to hear
 # it on this CPU, so a spoken step can't be synthesised on demand without dead air. A
 # request therefore waits only this long for a line that is still being generated; the
@@ -696,6 +696,42 @@ VOICESTUDIO_MODEL = os.environ.get("VOICESTUDIO_MODEL", "omnivoice").strip()
 VOICESTUDIO_VOICE = os.environ.get("VOICESTUDIO_VOICE", "default").strip()
 
 
+# The private Gradio Space accepts voice attributes through its design endpoint.
+SPACE_TOKEN = os.environ.get("CONCEPTLY_VOICE_TOKEN", "").strip()
+SPACE_HOST = "https://ryank12-conceptly-voice.hf.space"
+VOICE_PROFILE = ("Male", "Young adult", "High", "American", 1.05)
+
+
+def _space_synthesize(text):
+    if not SPACE_TOKEN or not 1 <= len(text) <= 450:
+        raise RuntimeError("Voice design requires a configured Space and a short line")
+    endpoint = SPACE_HOST + "/gradio_api/call/design"
+    headers = {"Authorization": "Bearer " + SPACE_TOKEN}
+    with requests.Session() as http:
+        http.headers.update(headers)
+        options = {"allow_redirects": False, "timeout": (3, 12)}
+        job = http.post(endpoint, json={"data": [text, *VOICE_PROFILE]}, **options)
+        job.raise_for_status()
+        event = job.json()["event_id"]
+        with http.get(endpoint + "/" + event, stream=True, **options) as result:
+            result.raise_for_status()
+            complete = False
+            for line in result.iter_lines(chunk_size=64):
+                if line.startswith(b"event:"):
+                    complete = line.strip() == b"event: complete"
+                elif complete and line.startswith(b"data:"):
+                    url = json.loads(line[5:])[0]["url"]
+                    if not url.startswith(SPACE_HOST + "/gradio_api/file="):
+                        raise RuntimeError("Unexpected voice file host")
+                    clip = http.get(url, **options)
+                    clip.raise_for_status()
+                    data = clip.content
+                    if data.startswith(b"RIFF") and data[8:12] == b"WAVE" and len(data) <= 12000000:
+                        return data, "audio/wav"
+                    break
+    raise RuntimeError("Voice design did not return a WAV file")
+
+
 def _voicestudio_synthesize(text):
     if not VOICESTUDIO_URL.startswith("https://"):
         raise RuntimeError("VoiceStudio needs an HTTPS server URL")
@@ -713,7 +749,7 @@ def _voicestudio_synthesize(text):
 def tts_available():
     """True when a server-side narrator can actually answer right now — the page uses
     this to decide whether the browser should even try /api/tts."""
-    return bool(VOICESTUDIO_URL) or _kokoro_ok() or _edge_ok() or _gemini_tts_ok()
+    return bool(SPACE_TOKEN or VOICESTUDIO_URL) or _kokoro_ok() or _edge_ok() or _gemini_tts_ok()
 
 
 def _pcm_to_wav(pcm, rate):
@@ -739,7 +775,7 @@ def _edge_synthesize(text, voice):
         chunks = []
         # The hosted voice has to be heard at the lesson's own pace, not at the rate it
         # reads a page out loud, or the fallback would talk over the hand.
-        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE).stream():
+        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE, pitch="+15Hz").stream():
             if chunk.get("type") == "audio":
                 chunks.append(chunk["data"])
         return b"".join(chunks)
@@ -809,6 +845,17 @@ def synthesize(text, voice=None):
     should let the browser voice cover this step rather than stall the lesson.
     Each provider's output is cached so repeats don't re-fetch.
     """
+    if SPACE_TOKEN and len(text) <= 450:
+        key = ("space", VOICE_PROFILE, text)
+        if key in _TTS_CACHE:
+            return _TTS_CACHE[key]
+        try:
+            audio = _space_synthesize(text)
+            if len(_TTS_CACHE) < 64:
+                _TTS_CACHE[key] = audio
+            return audio
+        except (requests.RequestException, ValueError, KeyError, TypeError, IndexError, RuntimeError):
+            pass  # Preserve narration during a Space cold start or quota error.
     if VOICESTUDIO_URL:
         key=("voicestudio",VOICESTUDIO_MODEL,VOICESTUDIO_VOICE,text)
         if key in _TTS_CACHE:

@@ -5,7 +5,7 @@
 // Drafts autosave to this device.
 
 const MCQ_TYPE = { id: "mcq", widget: "mcq", label: "Multiple choice",
-  hint: "Choose the single best answer, then move on — a stuck question costs more time than a wrong one." };
+  hint: "Choose the single best answer, then move on · a stuck question costs more time than a wrong one." };
 const TYPES = [
   { id: "calc", widget: "calc", label: "Calculation",
     re: /^(calculate|determine|work\s*out|compute|evaluate|find\s+(the|out))\b/i,
@@ -21,7 +21,7 @@ const TYPES = [
     hint: "Reason step by step and finish with the effect." },
   { id: "short", widget: "line", label: "Short answer",
     re: /^(state|name|give|list|identify|define|what|which)\b/i,
-    hint: "One precise line — the keyword earns the mark." },
+    hint: "One precise line · the keyword earns the mark." },
 ];
 const FALLBACK_TYPE = { id: "long", widget: "long", label: "Answer",
   hint: "Write the full answer you would put on the exam paper." };
@@ -109,7 +109,7 @@ function note(text, withReset) {
       renderRail();
       showQuestion();
     });
-    el.append(document.createTextNode(" — "), btn);
+    el.append(document.createTextNode(" · "), btn);
   }
 }
 
@@ -261,7 +261,7 @@ function buildWidget(type) {
     const work = document.createElement("textarea");
     work.className = "ans-work mono";
     work.rows = 5;
-    work.placeholder = "Your working — formula, substitution, arithmetic…";
+    work.placeholder = "Your working · formula, substitution, arithmetic…";
     work.value = typeof stored === "string" ? stored : (stored.working || "");
     const label = document.createElement("label");
     label.className = "ans-label mono";
@@ -370,7 +370,7 @@ async function submitExam() {
     if (!payload.some(a => a.image)) { try { localStorage.removeItem(storageKey()); } catch (e) { /* ignore */ } }
     window.location.href = `/results/${data.job_id}`;
   } catch (err) {
-    note(err.message + " — your answers are still here, try again.");
+    note(err.message + " · your answers are still here, try again.");
     btn.disabled = false;
     renderRail();
   }

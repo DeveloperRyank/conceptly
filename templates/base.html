@@ -15,6 +15,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/interface.css') }}">
   <link rel="stylesheet" href="/static/css/controls.css">
+  <link rel="stylesheet" href="/static/css/motion-tokens.css">
+  <link rel="stylesheet" href="/static/css/motion.css">
+  <link rel="stylesheet" href="/static/css/motion-app.css">
+  <script src="/static/js/motion.js"></script>
 </head>
 <body class="page-{{ request.endpoint or 'unknown' }} {{ 'signed-in' if student else 'public-page' }}">
   {% from "icons.html" import icon %}
@@ -78,6 +82,7 @@
 
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/interface.js') }}"></script>
+  <script src="/static/js/motion-app.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

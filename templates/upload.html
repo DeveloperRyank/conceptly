@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
-{% block title %}Upload a paper — Conceptly{% endblock %}
+{% block title %}Upload a paper · Conceptly{% endblock %}
 {% block content %}
 <div class="hero">
   <h1>Upload a paper</h1>
@@ -26,7 +26,7 @@
     <label class="mode-chip">
       <input type="radio" name="mode" value="walkthrough">
       <span class="mc-title">Walk me through it</span>
-      <span class="mc-sub">Teach it one real question at a time on the whiteboard — you say when you've got it.</span>
+      <span class="mc-sub">Teach it one real question at a time on the whiteboard · you say when you've got it.</span>
     </label>
   </div>
 </div>
@@ -35,7 +35,7 @@
 <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose a paper to upload">
   <div class="dz-icon">{{ icon("file") }}</div>
   <div class="dz-title">Drag a PDF or image here, or click to choose</div>
-  <div class="dz-sub">PDF · PNG · JPEG · WebP — up to {{ max_scan_mb }} MB. A scan too big to send
+  <div class="dz-sub">PDF · PNG · JPEG · WebP · up to {{ max_scan_mb }} MB. A scan too big to send
     is compressed here in your browser first, so nothing needs re-exporting.</div>
   <input type="file" id="file" accept="application/pdf,image/png,image/jpeg,image/webp" style="display:none;">
 </div>
@@ -87,7 +87,7 @@
   {% endif %}
 </div>
 {% else %}
-<div class="empty">Nothing analysed yet — upload your first paper above.</div>
+<div class="empty">Nothing analysed yet · upload your first paper above.</div>
 {% endfor %}
 {% endblock %}
 

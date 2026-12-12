@@ -965,7 +965,7 @@ const TEMPLATES = {
         ...callout("F", 754, 358, null, null, { size: 17, color: "#BFB09C" }),
         ...callout("C", 854, 358, null, null, { size: 17, color: "#BFB09C" }),
         { slot: "virtual_note", x: 700, y: 400, size: 15, color: "#BFB09C", def: "Extensions meet behind the mirror: virtual image" },
-        { slot: "use", x: 200, y: 480, size: 16, def: "Convex: always upright and diminished — driving mirror" },
+        { slot: "use", x: 200, y: 480, size: 16, def: "Convex: always upright and diminished · driving mirror" },
       ],
     },
   },
@@ -1366,7 +1366,7 @@ function validateActions(actions, overlapTolerance = 0.35) {
 // Defensive client-side guard: is this freeform draw fully off-canvas?
 function renderableBox(a) {
   const b = actionBox(a);
-  if (!b) return true; // no explicit geometry (template/label) — always render
+  if (!b) return true; // no explicit geometry (template/label) · always render
   // skip only if it lies entirely outside the board
   return !(b.x2 < 0 || b.y2 < 0 || b.x1 > BOARD_W || b.y1 > BOARD_H);
 }

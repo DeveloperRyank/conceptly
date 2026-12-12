@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Your results — {{ name }}{% endblock %}
+{% block title %}Your results · {{ name }}{% endblock %}
 {% block content %}
 <div class="hero">
   <div class="eyebrow"><a href="{{ url_for('subject', subject=subject) }}" style="color: var(--coral);">← {{ subject_name(subject) }} topics</a></div>
-  <h1>{{ name }} — results</h1>
+  <h1>{{ name }} · results</h1>
 </div>
 
 <div id="marking" class="marking-panel">
@@ -14,7 +14,7 @@
     <span class="chalk-tick">✓</span>
   </div>
   <div class="load-title" id="marking-title">Marking your paper…</div>
-  <div class="load-sub" id="marking-sub">The examiner is reading every answer and updating your concept mastery. You can leave this page — your results will be waiting in Analytics.</div>
+  <div class="load-sub" id="marking-sub">The examiner is reading every answer and updating your concept mastery. You can leave this page · your results will be waiting in Analytics.</div>
 </div>
 
 <div id="session-breakdown"></div>

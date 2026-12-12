@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
-{% block title %}{{ subject.name }} — Conceptly{% endblock %}
+{% block title %}{{ subject.name }} · Conceptly{% endblock %}
 {% block content %}
 <div class="hero">
   <div class="eyebrow"><a href="{{ url_for('index') }}" style="color: var(--coral);">← All subjects</a></div>
@@ -20,7 +20,7 @@
 <div class="gate-note">
   Only part of the {{ subject.name }} curriculum design has been read so far: the years
   missing below are <strong>{{ pending_years | join(', ') }}</strong>. Their topics appear
-  as the design is transcribed — nothing here is invented.
+  as the design is transcribed · nothing here is invented.
 </div>
 {% endif %}
 
@@ -35,7 +35,7 @@
       <strong>{{ recommendation.topic_name }}</strong>
     {% endif %}
     {% if recommendation.score is not none %}
-      — {{ recommendation.score_word }} {{ (recommendation.score * 100) | round | int }}%
+      · {{ recommendation.score_word }} {{ (recommendation.score * 100) | round | int }}%
     {% endif %}
   </div>
   <a class="btn gradient" href="{{ url_for('lesson', subject=subject.slug, topic=recommendation.topic) }}">Study it now</a>

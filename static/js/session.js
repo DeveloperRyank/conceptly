@@ -7,7 +7,7 @@
     div.textContent = s == null ? "" : String(s);
     return div.innerHTML;
   };
-  const pct = (v) => (v === null || v === undefined ? "—" : Math.round(v * 100) + "%");
+  const pct = (v) => (v === null || v === undefined ? "–" : Math.round(v * 100) + "%");
   const pretty = (slug) =>
     String(slug || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -20,9 +20,10 @@
     // the word comes from the server rather than being hardcoded here.
     const scoreText = s.topic_score === null || s.topic_score === undefined
       ? "" : ` · topic ${s.score_word || "accuracy"} now <strong>${pct(s.topic_score)}</strong>`;
-    const ringColor = ratio < 0.4 ? "var(--brick)" : ratio < 0.7 ? "var(--ochre)" : "var(--sage)";
-    const C = 2 * Math.PI * 52;
-
+    // Clip rotating semicircles so only transforms are animated.
+    const arcs=[Math.min(0.5,ratio),Math.max(0,ratio-0.5)].map((amount,i)=>
+      amount ? `<span class="score-half" aria-hidden="true" style="--sweep:${amount*360}deg;--duration:${amount*900}ms;--delay:${i*450}ms"><i></i></span>` : ""
+    ).join("");
     // A low score is not a failure here — it is the diagnostic working. The line has to
     // say something true for a 2/12 paper as well as for a 12/12 one.
     const verdict = ratio >= 0.85
@@ -30,11 +31,11 @@
       : ratio >= 0.7
         ? { cls: "", text: "Strong paper." }
         : ratio >= 0.4
-          ? { cls: "mid", text: "Progress made — and the gaps are named." }
+          ? { cls: "mid", text: "You’re making progress. Review the missed questions below." }
           : { cls: "low", text: "We found the gaps. That is the whole point." };
     const tracked = (s.concepts || []).length;
     const gain = tracked
-      ? `<div class="sess-gain">${iconSvg("spark")} ${tracked} concept${tracked === 1 ? "" : "s"} updated</div>`
+      ? `<div class="sess-gain">${iconSvg("target")} ${tracked} concept${tracked === 1 ? "" : "s"} updated</div>`
       : "";
 
     let html = `
@@ -43,9 +44,8 @@
         <div class="ring-wrap">
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
-            <circle class="ring-fg" id="sess-ring" cx="60" cy="60" r="52"
-              style="stroke: ${ringColor};" stroke-dasharray="${C}" stroke-dashoffset="${C}"></circle>
           </svg>
+          ${arcs}
           <div class="ring-label"><span id="sess-count">0</span><small>/${total}</small></div>
         </div>
         <div class="sess-titles">
@@ -111,7 +111,7 @@
       html += `
       <div class="rec-card rise" style="animation-delay: ${480 + total * 110}ms">
         <div class="target">${iconSvg("target")}</div>
-        <div class="rec-text">Focus next on <strong>${what}</strong> — ${scoreText}</div>
+        <div class="rec-text">Focus next on <strong>${what}</strong> · ${scoreText}</div>
         <a class="btn gradient" href="/lesson/${esc(rec.subject)}/${esc(rec.topic)}">Study it now</a>
       </div>`;
     }
@@ -126,21 +126,7 @@
 
     wrap.innerHTML = html;
 
-    // Draw the ring and count up only after first paint, so the CSS transition runs.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const ring = document.getElementById("sess-ring");
-      if (ring) ring.style.strokeDashoffset = String(C * (1 - ratio));
-      const countEl = document.getElementById("sess-count");
-      if (!countEl) return;
-      const t0 = performance.now();
-      const dur = 1300;
-      const step = (now) => {
-        const p = Math.min(1, (now - t0) / dur);
-        countEl.textContent = String(Math.round((1 - Math.pow(1 - p, 3)) * right));
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }));
+    wrap.querySelector("#sess-count").textContent=String(right);
   }
 
   window.renderBreakdown = renderBreakdown;

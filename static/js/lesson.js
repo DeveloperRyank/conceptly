@@ -27,7 +27,12 @@ const log = [],
 function notify(text) {
   clearTimeout(noticeTimer);
   byId("notice").textContent = cleanInk(text);
-  noticeTimer = setTimeout(() => (byId("notice").textContent = ""), 7000);
+  const notice=byId("notice");
+  notice.classList.remove("cm-out");
+  noticeTimer=setTimeout(()=>{
+    notice.classList.add("cm-out");
+    noticeTimer=setTimeout(()=>notice.textContent="",240);
+  },6760);
 }
 function halt() {
   epoch++;
@@ -177,6 +182,7 @@ function renderInk(p) {
 }
 function followVoice(beat, ms) {
   if (!drawBoard) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return renderInk(1);
   const id = epoch,
     start = performance.now();
   const elapsed = beat.chunks.slice(0, chunk).join(" ").length;
@@ -199,6 +205,7 @@ function paint(b) {
   if (shown === b) return;
   const previous = shown;
   shown = b;
+  byId("answer").classList.remove("cm-right","cm-retry");
   inkProgress = 0;
   drawBoard = null;
   byId("heading").textContent = b.title;
@@ -531,6 +538,11 @@ async function askTutor(text, intent, b = course[index]) {
     });
     const data = await readJSON(response);
     if (id !== epoch) return;
+    if(answering && typeof data.graded==="boolean"){
+      const board=byId("answer");
+      board.classList.remove("cm-right","cm-retry");
+      board.classList.add(data.graded?"cm-right":"cm-retry");
+    }
     const reply = cleanInk(data.say);
     if (!response.ok || !reply)
       throw Error(data.error || "No explanation was returned.");

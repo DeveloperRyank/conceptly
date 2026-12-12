@@ -60,10 +60,10 @@ window.ConceptMotion = (() => {
     group.classList.add("cm-pill");
     const indicator = document.createElement("i");
     group.prepend(indicator);
-    const buttons = [...group.querySelectorAll("button")];
+    const buttons = [...group.querySelectorAll("button,a")];
     function position(animate = false) {
-      const active = buttons.find(
-        (b) => b.getAttribute("aria-pressed") === "true",
+      const active = buttons.find((b) =>
+        b.matches("[aria-pressed=true],.active"),
       );
       if (!active) return;
       const before = indicator.getBoundingClientRect(),
@@ -100,7 +100,16 @@ window.ConceptMotion = (() => {
       }
     }
     buttons.forEach((b) =>
-      b.addEventListener("click", () => {
+      b.addEventListener("click", (event) => {
+        if (b.matches("a")) {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return;
+          buttons.forEach((item) =>
+            item.classList.toggle("active", item === b),
+          );
+          position(true);
+          return;
+        }
         if (b.getAttribute("aria-pressed") === "true") return;
         buttons.forEach((item) =>
           item.setAttribute("aria-pressed", String(b === item)),
@@ -151,7 +160,8 @@ window.ConceptMotion = (() => {
         );
     }
     attach(context, audio, stream) {
-      if (audio && !this.output) {
+      if (audio && audio !== this.audio) {
+        this.output?.disconnect();
         this.audio = audio;
         this.output = context.createAnalyser();
         context.createMediaElementSource(audio).connect(this.output);

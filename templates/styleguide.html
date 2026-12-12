@@ -2,8 +2,6 @@
 {% from 'icons.html' import icon %}
 {% block title %}Motion studies · Conceptly{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/motion-tokens.css">
-<link rel="stylesheet" href="/static/css/motion.css">
 <link rel="stylesheet" href="/static/css/motion-guide.css">
 <div id="motion-guide">
 <h1>Light &amp; motion</h1>
@@ -35,6 +33,5 @@
 <section class="mg-cream"><h2>Soft keys</h2><div class="mg-row">{% for i in range(1,5) %}<button class="cm-key cm-focus" aria-pressed="{{'true' if i==3 else 'false'}}">{{i}}</button>{% endfor %}</div></section>
 <section><h2>Keyboard focus</h2><div class="mg-row"><input type="text" class="cm-focus" aria-label="Question" placeholder="Ask a question"><input type="range" class="cm-focus" aria-label="Volume"></div></section>
 </div></div></div>
-<script src="/static/js/motion.js"></script>
 <script src="/static/js/motion-guide.js"></script>
 {% endblock %}

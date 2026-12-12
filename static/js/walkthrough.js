@@ -55,20 +55,28 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("orientationchange", () => setTimeout(onBoardResize, 250));
   window.addEventListener("beforeunload", () => Voice.cancel());
 
-  requestAnimationFrame(loop);
+  let visible=false, frame;
+  const sync=()=>{
+    cancelAnimationFrame(frame);
+    lastFrame=null;
+    if (visible && !document.hidden) {
+      if (playing) Voice.resume();
+      frame=requestAnimationFrame(loop);
+    } else if (playing) Voice.pause();
+  };
+  function loop(now) {
+    const dt = lastFrame === null ? 0 : Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    tick(dt);
+    frame=requestAnimationFrame(loop);
+  }
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(canvas);
+  document.addEventListener("visibilitychange",sync);
   paintQuestion();
   loadExplanation();
 });
 
 let lastFrame = null;
-
-function loop(now) {
-  const dt = lastFrame === null ? 0 : Math.min(0.05, (now - lastFrame) / 1000);
-  lastFrame = now;
-  tick(dt);
-  requestAnimationFrame(loop);
-}
-
 // ---------- getting the next explanation ----------
 
 async function loadExplanation() {
@@ -77,11 +85,11 @@ async function loadExplanation() {
   lesson = null;
   setDecideEnabled(false);
   showLoading(attempt > 1
-    ? "Rethinking this one — a different angle…"
+    ? "Rethinking this one · a different angle…"
     : "Reading the question on your paper…");
   document.getElementById("load-sub").textContent = attempt > 1
     ? "The tutor is rebuilding the board from a different starting point."
-    : "The tutor is preparing the board for this question — the first draw takes up to a minute.";
+    : "The tutor is preparing the board for this question · the first draw takes up to a minute.";
 
   try {
     const resp = await fetch(`/api/walkthrough/${WT_ID}/step`, {
@@ -151,7 +159,8 @@ function goto(i) {
 
 function tick(dt) {
   if (!lesson || !playing) return;
-  boardT += dt * SPEEDS[speed].board;
+  if(timeline && matchMedia("(prefers-reduced-motion: reduce)").matches) boardT=timeline.total;
+  else boardT += dt * SPEEDS[speed].board;
   drawFrame(timeline, boardT);
   const text = narrationText();
   if (charPos < text.length) {
@@ -175,7 +184,7 @@ function finishExplanation() {
   setDecideEnabled(true);
   document.getElementById("decide-note").textContent =
     idx === questions.length - 1
-      ? "Last question on this paper — got it, and we're done."
+      ? "Last question on this paper · got it, and we're done."
       : "Say if it landed, or ask for a different explanation of this same question.";
   document.getElementById("decide").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -233,7 +242,7 @@ async function gotIt() {
       document.getElementById("wt-fill").style.width = "100%";
       document.getElementById("decide").style.display = "none";
       document.getElementById("wt-done").style.display = "";
-      narrationEl.textContent = "That's the whole paper. Your concept mastery has been updated — check your analytics whenever you like.";
+      narrationEl.textContent = "That's the whole paper. Your concept mastery has been updated · check your analytics whenever you like.";
       return;
     }
     idx = data.next_index;
@@ -242,7 +251,7 @@ async function gotIt() {
     loadExplanation();
   } catch (err) {
     setDecideEnabled(true);
-    document.getElementById("decide-note").textContent = err.message + " — try again.";
+    document.getElementById("decide-note").textContent = err.message + " · try again.";
   }
 }
 

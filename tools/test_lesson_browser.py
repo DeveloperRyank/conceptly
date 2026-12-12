@@ -64,10 +64,10 @@ def main():
                         page.locator('.media-pair select').first.select_option('1')
                         page.locator('.media-pair select').last.select_option('1.5')
                         assert page.locator('#working .katex').count()
-                        path=page.locator('#orb path').first
-                        old=path.get_attribute('d')
+                        path=page.locator('#orb canvas')
+                        old=path.evaluate('c=>c.toDataURL()')
                         page.wait_for_timeout(220)
-                        assert path.get_attribute('d')!=old
+                        assert path.evaluate('c=>c.toDataURL()')!=old
                         page.screenshot(path=f'/workspace/work/ray-{width}.png')
                         page.emulate_media(reduced_motion="reduce")
                         page.set_default_timeout(6000)

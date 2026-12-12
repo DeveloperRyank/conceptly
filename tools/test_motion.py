@@ -44,7 +44,7 @@ def verify(page, width, dest):
     page.evaluate("scrollTo({top:0,behavior:'instant'})")
     page.click('[value="listening"]')
     page.wait_for_timeout(540)
-    assert page.evaluate("""()=>{const x=document.querySelector('.cm-pill i').getBoundingClientRect(), y=document.querySelector('.cm-pill [aria-pressed=true]').getBoundingClientRect();return Math.abs(x.x-y.x)<2&&Math.abs(x.width-y.width)<2}""")
+    assert page.evaluate("""()=>{const x=document.querySelector('#motion-guide .cm-pill i').getBoundingClientRect(), y=document.querySelector('#motion-guide .cm-pill [aria-pressed=true]').getBoundingClientRect();return Math.abs(x.x-y.x)<2&&Math.abs(x.width-y.width)<2}""")
     page.click('#mg-mic')
     page.get_by_text("Stop microphone").wait_for()
     page.wait_for_timeout(300)
@@ -79,6 +79,49 @@ def verify(page, width, dest):
     page.click('[value="thinking"]')
     print('PASS' ,width,'controls, simulated microphone, audio signal, offscreen and reduced motion',flush=True)
 
+def rollout(page,base,dest):
+    page.goto(base+'/')
+    card=page.locator('.subject-choice').first
+    card.wait_for()
+    assert card.evaluate("e=>e.classList.contains('cm-halo')")
+    assert page.locator('.segments.cm-pill i').count()==1
+    page.wait_for_timeout(500)
+    page.screenshot(path=dest/'08-subjects.png')
+    card.hover()
+    page.wait_for_timeout(170)
+    assert card.evaluate("e=>e.classList.contains('lit')")
+    page.screenshot(path=dest/'09-halo.png')
+    page.goto(base+'/subject/chemistry')
+    button=page.locator('.topic-row .btn').first
+    button.focus()
+    page.wait_for_timeout(450)
+    assert button.evaluate("e=>e.classList.contains('cm-bloom')")
+    page.screenshot(path=dest/'10-topic.png')
+    page.goto(base+'/upload')
+    page.locator('label.mode-chip').last.click()
+    assert page.locator('input[value=walkthrough]').is_checked()
+    page.wait_for_timeout(450)
+    page.screenshot(path=dest/'11-upload.png')
+    page.goto(base+'/exam/mathematics/numbers')
+    page.locator('.exam-calculator summary').click()
+    key=page.locator('.calc-keys button.cm-key').first
+    key.scroll_into_view_if_needed()
+    page.wait_for_timeout(400)
+    page.screenshot(path=dest/'12-exam.png')
+    page.goto(base+"/analytics")
+    page.add_script_tag(url="/static/js/session.js")
+    page.evaluate("""()=>{const host=document.querySelector('main');
+    window.renderBreakdown({subject:'mathematics',results:[
+     {question:'Solve 2x = 12',correct:true,teacher_note:'Dividing both sides by two gives six.'},
+     {question:'Solve x + 4 = 7',correct:false,teacher_note:'Subtract four from both sides.'}]},host);scrollTo(0,0)}""")
+    page.wait_for_timeout(1000)
+    assert page.locator('.ring-wrap.cm-fill').count()==1
+    page.screenshot(path=dest/'13-feedback.png')
+    page.emulate_media(reduced_motion='reduce')
+    page.wait_for_timeout(300)
+    assert page.evaluate("document.getAnimations().filter(a=>a.playState==='running').length===0")
+    print('PASS rollout',dest.name,flush=True)
+
 def main():
     with tempfile.TemporaryDirectory() as tmp, patch.object(web.llm,'check_config',return_value=[]):
         profile.DB_PATH=Path(tmp)/'test.db'
@@ -107,6 +150,9 @@ def main():
                 ms=page.evaluate("""async()=>{const frames=[];let last=await new Promise(requestAnimationFrame);
                 for(let i=0;i<90;i++){const t=await new Promise(requestAnimationFrame);frames.push(t-last);last=t}return frames}""")
                 print(width,rate,'x slowdown',round(90000/sum(ms),1),'fps',round(sorted(ms)[85],1),'ms p95',flush=True)
+                cdp.send('Emulation.setCPUThrottlingRate',{'rate':1})
+                rollout(page,base,dest)
+                assert not errors,errors
                 ctx.close()
             browser.close()
         server.shutdown()

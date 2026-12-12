@@ -984,7 +984,7 @@ def lesson(subject, topic):
                         if row.get("reference_answer")][:2],
         whisper_enabled=os.getenv("WHISPER_URL", "").startswith("https://"),
         lesson_revision=hashlib.sha256(_lesson_sig(subject, topic).encode()).hexdigest(),
-        server_tts=llm.tts_available(),
+        voice_space=bool(llm.SPACE_TOKEN), server_tts=llm.tts_available(),
         practicable=topic_practicable(subject, topic),
         concept_names={c["slug"]: c["name"] for c in concepts.concepts_for(subject, topic)},
     )
@@ -1139,7 +1139,7 @@ def walkthrough(wt_id):
     return render_template("walkthrough.html", wt_id=wt_id, subject=wt["subject"],
                            filename=wt["filename"], questions=wt["questions"],
                            start_index=min(wt["idx"], max(0, len(wt["questions"]) - 1)),
-                           server_tts=llm.tts_available())
+                           voice_space=bool(llm.SPACE_TOKEN), server_tts=llm.tts_available())
 
 
 @app.route("/api/walkthrough/<int:wt_id>/step", methods=["POST"])

@@ -51,3 +51,9 @@ output, matching Conceptly's connector.
 
 The connector has automated mocked-response coverage. A real hosted voice and
 latency check is still required before calling the integration live.
+
+## Conceptly private voice design
+
+The private Hugging Face Space ryank12/conceptly-voice has an independent Gradio /design interface. For eligible noncommercial deployments set CONCEPTLY_VOICE_TOKEN in the server environment to a fine-grained read token scoped only to that Space. Redeploy after adding it. Keep it out of source control and browser code. The OmniVoice weights carry a noncommercial licence.
+
+The server submits short narration lines with Male, Young adult, High, American and pace 1.05. The Space generates a style, so identity may vary. Long lines, cold starts, exhausted GPU quota or missing credentials can use alternate narration. Edge defaults to Guy with raised pitch, and browser speech prioritises available American male voices. These fallbacks cannot guarantee the same speaker. The VoiceStudio REST server remains separately configurable.

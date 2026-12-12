@@ -7,7 +7,7 @@
 
     <h1>What Conceptly knows about you</h1>
     <p class="doc-meta">Last updated 8 November 2026. This page describes only what this app
-      actually does — every line below was written against the code that is running.</p>
+      actually does · every line below was written against the code that is running.</p>
   </header>
 
   <h2>Who is responsible</h2>
@@ -22,7 +22,7 @@
       <tr><td>Your name, your form or grade, your email address</td>
           <td>To make an account, greet you, and reach you if something breaks</td>
           <td>Your consent, and performing the service you asked for</td></tr>
-      <tr><td>Your password — but only as a scrypt hash</td>
+      <tr><td>Your password · but only as a scrypt hash</td>
           <td>To let you sign in. We never store or see the password you typed</td>
           <td>Performing the service</td></tr>
       <tr><td>Your date of birth</td>
@@ -38,7 +38,7 @@
           <td>To pick the one concept worth teaching you next</td>
           <td>Legitimate interest in providing the service</td></tr>
       <tr><td>A paper you upload: its filename, how many pages it has, and the tutor's written analysis of it</td>
-          <td>To teach from your real work. The file itself is not kept — it is read, shrunk inside your own browser, analysed, and then discarded</td>
+          <td>To teach from your real work. The file itself is not kept · it is read, shrunk inside your own browser, analysed, and then discarded</td>
           <td>Your consent</td></tr>
       <tr><td>The whiteboard lesson script generated for you</td>
           <td>So you do not wait for it to be written again</td>
@@ -56,13 +56,14 @@
   <h2>Who we share it with</h2>
   <p>These are the real processors, and they are all of them:</p>
   <ul class="doc-list">
-    <li><b>Vercel</b> (hosting) — runs the web app.</li>
-    <li><b>Neon</b> (Postgres database) — stores your profile, scores and lessons.</li>
-    <li><b>Google Gemini</b> — writes lessons, marks your answers, reads uploaded papers,
+    <li><b>Vercel</b> (hosting) · runs the web app.</li>
+    <li><b>Neon</b> (Postgres database) · stores your profile, scores and lessons.</li>
+    <li><b>Google Gemini</b> · writes lessons, marks your answers, reads uploaded papers,
       and sometimes produces the spoken narration. Your questions and answers are sent to it.</li>
-    <li><b>OpenRouter</b> — a fallback that relays text to another large-language-model
+    <li><b>OpenRouter</b> · a fallback that relays text to another large-language-model
       provider when Gemini is unavailable. Same kind of content leaves, different company.</li>
-    <li><b>Microsoft Edge text-to-speech</b> — receives the words to be spoken aloud when
+    <li><b>Hugging Face</b> · when the private OmniVoice narrator is enabled, it receives the text to read aloud.</li>
+    <li><b>Microsoft Edge text-to-speech</b> · receives the words to be spoken aloud when
       the local narrator is not being used.</li>
   </ul>
   <p>We do not sell your data, and we do not rent it. We will disclose it only if the law
@@ -74,7 +75,7 @@
     rest by the host. Passwords are hashed with scrypt and a unique salt per account, and
     are never written to a log. Sign-in attempts are rate-limited and an account locks
     briefly after repeated failures. Every page of work is read back only to the account
-    that created it — the check happens on the server, not in the page.</p>
+    that created it · the check happens on the server, not in the page.</p>
   <p>Being signed in is not permanent either: the session ends by itself a week after you
     last signed in, and signing out ends it sooner. Changing your password and deleting
     your account both ask for the current password first, so a leftover session on a
@@ -102,7 +103,7 @@
     KCSE candidates who are often 15 to 17, so this matters here. We ask for a date of
     birth at sign-up and use it to spot accounts that need consent.
     <b class="todo">TODO before publishing:</b> the parental-consent step itself is not
-    yet built — decide whether under-18 sign-ups require a guardian's email confirmation,
+    yet built · decide whether under-18 sign-ups require a guardian's email confirmation,
     and state the age limit you are willing to serve.</p>
 
   <h2>If this changes</h2>

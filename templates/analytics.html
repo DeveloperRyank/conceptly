@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
-{% block title %}My progress — Conceptly{% endblock %}
+{% block title %}My progress · Conceptly{% endblock %}
 {% block content %}
 {% set total_answers = mastery | sum(attribute='answers') %}
 {% set avg = (mastery | sum(attribute='score') / (mastery | length)) if mastery else none %}
@@ -15,7 +15,7 @@
   <div class="tile"><div class="t-label">Concepts tracked</div><div class="t-value">{{ concepts | length }}</div></div>
   <div class="tile"><div class="t-label">Questions answered</div><div class="t-value">{{ total_answers }}</div></div>
   <div class="tile"><div class="t-label">Avg score</div>
-    <div class="t-value">{% if avg is not none %}{{ (avg * 100) | round | int }}<small>%</small>{% else %}—{% endif %}</div></div>
+    <div class="t-value">{% if avg is not none %}{{ (avg * 100) | round | int }}<small>%</small>{% else %}–{% endif %}</div></div>
   <div class="tile"><div class="t-label">Papers analysed</div><div class="t-value">{{ documents | length }}</div></div>
 </div>
 
@@ -23,7 +23,7 @@
   <h2>Lessons</h2>
   <p>{{ lesson_activity | length }} opened · {{ lesson_activity | selectattr('completed') | list | length }} completed</p>
   {% for activity in lesson_activity[:5] %}
-  <p><a href="{{ url_for('lesson', subject=activity.subject, topic=activity.topic) }}">{{ topic_name(activity.subject, activity.topic) }}</a> — {{ 'Completed' if activity.completed else 'In progress' }}</p>
+  <p><a href="{{ url_for('lesson', subject=activity.subject, topic=activity.topic) }}">{{ topic_name(activity.subject, activity.topic) }}</a> · {{ 'Completed' if activity.completed else 'In progress' }}</p>
   {% else %}<p>Open a lesson to start tracking it here. Scores come from marked answers.</p>{% endfor %}
 </section>
 
@@ -37,7 +37,7 @@
     {% else %}
       <strong>{{ recommendation.topic_name }}</strong>
     {% endif %}
-    {% if recommendation.score is not none %} — {{ recommendation.score_word }} {{ (recommendation.score * 100) | round | int }}%{% endif %}
+    {% if recommendation.score is not none %} · {{ recommendation.score_word }} {{ (recommendation.score * 100) | round | int }}%{% endif %}
     {% if recommendation.error_label %} · watch for <strong>{{ recommendation.error_label }}</strong>{% endif %}
   </div>
   <a class="btn gradient" href="{{ url_for('lesson', subject=recommendation.subject, topic=recommendation.topic) }}">Study it</a>
@@ -64,7 +64,7 @@
 <div class="chart-grid">
   <div class="chart-card">
     <h3>Weakest concepts</h3>
-    <p class="c-sub">Bayesian mastery per concept — lowest first.</p>
+    <p class="c-sub">Bayesian mastery per concept · lowest first.</p>
     <div class="chart-box"><canvas id="chart-concepts"></canvas></div>
   </div>
   <div class="chart-card">
@@ -120,9 +120,9 @@
   {% for h in history[:20] %}
     <tr>
       <td>{{ topic_name(h.subject, h.topic) }}</td>
-      <td style="color: var(--muted);">{{ concept_label(h) or '—' }}</td>
+      <td style="color: var(--muted);">{{ concept_label(h) or '–' }}</td>
       <td class="{{ 'ok' if h.correct else 'bad' }}">{{ '✓ correct' if h.correct else '✗ not correct' }}</td>
-      <td style="color: var(--muted);">{{ error_labels.get(h.error_type, h.error_type or '—') }}</td>
+      <td style="color: var(--muted);">{{ error_labels.get(h.error_type, h.error_type or '–') }}</td>
     </tr>
   {% else %}
     <tr><td colspan="4" style="color: var(--muted);">No answers recorded yet.</td></tr>
@@ -149,7 +149,8 @@
   // With no answers yet the page renders the empty state instead of the chart grid,
   // so there is no canvas to draw into.
   if (!document.getElementById("chart-concepts")) return;
-  Chart.defaults.color = "#BFB09C";
+  Chart.defaults.animation = false;
+  Chart.defaults.color = "#F6F3EE";
   Chart.defaults.borderColor = "rgba(244,235,221,0.10)";
   Chart.defaults.font.family = '"DM Sans", system-ui, sans-serif';
   const labelTicks = { callback: function(value) {
@@ -163,7 +164,7 @@
     return lines;
   }};
   const grid = { color: "rgba(244,235,221,0.07)" };
-  const colour = () => "#FF6B57";
+  const colour = () => "#FF796C";
 
   if (D.concepts.length) {
     const rows = D.concepts.slice(0, 14);
@@ -216,7 +217,7 @@
       data: {
         labels: errKeys.map(k => D.error_labels[k] || k),
         datasets: [{ data: errKeys.map(k => errTotals[k]),
-          backgroundColor: ["#FF6B57", "#F4EBDD", "#BFB09C", "#827E78", "#26406B"],
+          backgroundColor: ["#FF796C", "#F4EBDD", "#BFB09C", "#827E78", "#26406B"],
           borderColor: "#0E1F3D", borderWidth: 1 }],
       },
       options: { responsive: true, maintainAspectRatio: false, cutout: "62%",
@@ -234,7 +235,7 @@
       data: {
         labels: subj.map(s => s.name),
         datasets: [{ label: "Avg mastery %", data: subj.map(s => Math.round((s.avg_score || 0) * 100)),
-          backgroundColor: subj.map(() => "#FF6B57"), borderRadius: 6 }],
+          backgroundColor: subj.map(() => "#FF796C"), borderRadius: 6 }],
       },
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
@@ -249,7 +250,7 @@
     new Chart(document.getElementById("chart-history"), {
       type: "line",
       data: { labels: cum.map((_, i) => i + 1),
-        datasets: [{ label: "Cumulative accuracy %", data: cum, borderColor: "#FF6B57",
+        datasets: [{ label: "Cumulative accuracy %", data: cum, borderColor: "#FF796C",
           backgroundColor: "rgba(255,107,87,0.14)", fill: true, tension: 0.3, pointRadius: hist.length === 1 ? 4 : 0 }] },
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },

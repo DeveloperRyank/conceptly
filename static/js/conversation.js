@@ -1,3 +1,4 @@
+const tutorOrb = new ConceptMotion.Orb(document.querySelector("#orb canvas"));
 const orb = document.getElementById("orb");
 let micOn = false,
   stream,
@@ -5,11 +6,14 @@ let micOn = false,
   recorder,
   ctx,
   inputMeter,
-  outputMeter,
   echo = false,
   turn = 0;
 function mode(value) {
   orb.dataset.mode = value;
+  const state = value.toLowerCase();
+  tutorOrb.set(
+    ["thinking", "speaking", "listening"].includes(state) ? state : "idle",
+  );
   document.getElementById("mode").textContent = value;
 }
 function audioReady() {
@@ -19,9 +23,7 @@ function audioReady() {
 }
 window.observeNarration = (el) => {
   if (ctx?.state !== "running") return;
-  outputMeter ??= ctx.createAnalyser();
-  ctx.createMediaElementSource(el).connect(outputMeter);
-  outputMeter.connect(ctx.destination);
+  tutorOrb.attach(ctx, el);
 };
 const samples = new Uint8Array(256);
 function amplitude(node) {
@@ -36,10 +38,12 @@ function amplitude(node) {
 function endMic() {
   turn++;
   micOn = false;
+  clearInterval(monitorTimer);
   recognition?.abort();
   recognition = null;
   if (recorder?.state === "recording") recorder.stop();
   stream?.getTracks().forEach((t) => t.stop());
+  tutorOrb.disconnectMic();
   inputMeter = null;
   orb.setAttribute("aria-pressed", "false");
   mode(Voice.isDone() ? "Ready" : "Speaking");
@@ -130,8 +134,8 @@ orb.onclick = async () => {
       stream = s;
       echo = !!s.getAudioTracks()[0].getSettings().echoCancellation;
       if (ctx) {
-        inputMeter = ctx.createAnalyser();
-        ctx.createMediaStreamSource(s).connect(inputMeter);
+        tutorOrb.attach(ctx, null, s);
+        inputMeter = tutorOrb.input;
       }
     }
     if (
@@ -142,6 +146,7 @@ orb.onclick = async () => {
       browserListen(id);
     if (!echo) interrupt();
     mode("Listening");
+    monitorTimer = setInterval(monitor, 17);
   } catch {
     if (id === turn) {
       endMic();
@@ -151,7 +156,7 @@ orb.onclick = async () => {
     }
   }
 };
-let lastContour = 0;
+let monitorTimer;
 let loud = 0,
   quiet = 0;
 function monitor() {
@@ -176,51 +181,10 @@ function monitor() {
       capture(turn);
     if (recorder?.state === "recording" && quiet > 42) recorder.stop();
   }
-  const power =
-    level ||
-    (speaking
-      ? amplitude(outputMeter) ||
-        0.035 * (1 + Math.sin(performance.now() / 110))
-      : 0);
-  if (
-    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    performance.now() - lastContour >= 30 &&
-    !document.hidden
-  ) {
-    lastContour = performance.now();
-    const t = performance.now() / 1000;
-    const active = orb.dataset.mode;
-    const pausedOrb = active === "Paused";
-    const energy = pausedOrb ? 0 : Math.min(1, power * 7);
-    const motion = active === "Thinking" ? 3 : active === "Listening" ? 1.6 : 1;
-    orb.style.setProperty(
-      "--level",
-      pausedOrb ? 0.88 : 1 + 0.04 * Math.sin(t * 2) + 0.12 * energy,
-    );
-    orb.querySelectorAll("path").forEach((path, i) => {
-      const points = [];
-      for (let j = 0; j < 80; j++) {
-        const a = (j * Math.PI) / 40;
-        const r =
-          33 +
-          i * 3 +
-          (pausedOrb
-            ? 0
-            : (1.3 + 4 * energy + motion) *
-                Math.sin(a * (3 + i) + i + t * motion) +
-              1.5 * Math.cos(a * 2 - t * 1.6));
-        points.push(
-          (50 + r * Math.cos(a)).toFixed(2) +
-            "," +
-            (50 + r * Math.sin(a)).toFixed(2),
-        );
-      }
-      path.setAttribute("d", "M" + points.join("L") + "Z");
-    });
-  }
-  requestAnimationFrame(monitor);
 }
-monitor();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && micOn) endMic();
+});
 window.addEventListener("pagehide", () => {
   endMic();
   Voice.cancel();

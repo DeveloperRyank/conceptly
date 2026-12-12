@@ -894,11 +894,6 @@ body.page-lesson {
   to { opacity: 0; transform: translateY(-28px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Signal that work continues without moving or rotating either symbol. */
-  #studio #lesson-loader .loader-flask,
-  #studio #lesson-loader .loader-atom {
-    animation: loader-light 1.6s ease-in-out infinite alternate !important;
-  }
-  #studio #lesson-loader .loader-atom { animation-direction: alternate-reverse !important; }
+  #studio #lesson-loader * { animation:none !important; }
+  #studio #lesson-loader .loader-atom { color:var(--cm-coral); }
 }
-@keyframes loader-light { from { opacity: .5; } to { opacity: 1; } }

@@ -58,7 +58,7 @@
         </div>
         <div class="fld">
           <label>Email</label>
-          <p class="acct-static" id="email">{{ email or 'No email on this account — you cannot sign in with it yet.' }}</p>
+          <p class="acct-static" id="email">{{ email or 'No email on this account · you cannot sign in with it yet.' }}</p>
           <p class="fld-hint">The address is the key to the account, so it cannot be edited
             from here. <a href="mailto:{{ support_email }}?subject=Conceptly%20email%20change">Ask us</a>
             and we will move your account for you.</p>
@@ -73,7 +73,7 @@
 
   <section class="card">
     <h2>{{ icon("shield") }} Change your password</h2>
-    <p class="acct-note">Your current password proves it is you — a saved session on a
+    <p class="acct-note">Your current password proves it is you · a saved session on a
       shared phone is not enough to change it.</p>
     <form method="post" action="{{ url_for('account_password') }}" class="acct-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -100,7 +100,7 @@
     <p class="acct-note">Everything we hold on you, as one readable JSON file: your
       details, every answer you have given, the mastery we inferred from them, the
       lessons we wrote for you and what we found in the papers you uploaded. Passwords
-      are never in it — we only keep an irreversible scramble, and there is no reason to
+      are never in it · we only keep an irreversible scramble, and there is no reason to
       hand even that back.</p>
     <ul class="acct-held">
       {% for item in held %}
@@ -117,7 +117,7 @@
     <h2>{{ icon("trash") }} Delete my account and data</h2>
     <p class="acct-note">This removes your profile, every answer, every generated lesson,
       every uploaded paper's analysis and all progress, right away and permanently. It
-      cannot be undone from this page — if you might want the work later,
+      cannot be undone from this page · if you might want the work later,
       <a href="{{ url_for('account_export') }}">download it first</a>.</p>
     <form method="post" action="{{ url_for('account_delete') }}" class="acct-form"
           data-confirm="Deleting is permanent. Type your current password to confirm.">
