@@ -6,29 +6,9 @@
 {% endmacro %}
 {% block content %}
 <link rel="stylesheet" href="/static/vendor/katex.min.css">
-<link rel="stylesheet" href="/static/css/studio.css?v=loader-2">
+<link rel="stylesheet" href="/static/css/studio.css?v=lab-3">
 <section id="studio" class="preparing">
-<div id="lesson-loader" role="status">
-  <svg class="science-loader" viewBox="0 0 320 120" aria-hidden="true">
-          <g class="loader-flask" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M48 20h28M54 20v28L30 94q-5 10 8 10h48q13 0 8-10L70 48V20"/>
-            <path class="flask-liquid" stroke-width="5" stroke-linecap="round" d="M40 80q12-8 23 0t22 0"/>
-            <circle class="flask-bubble" fill="currentColor" cx="58" cy="66" r="3"/><circle class="flask-bubble second" fill="currentColor" cx="70" cy="88" r="2"/>
-          </g>
-          <g class="loader-atom" transform="translate(250 62)" fill="none" stroke="currentColor" stroke-width="2">
-            <g class="atom-orbits">
-              {% for angle in [0, 60, 120] %}
-              <g transform="rotate({{ angle }})">
-                <ellipse rx="49" ry="18"/>
-                <ellipse class="electron" rx="49" ry="18" pathLength="100" stroke-linecap="round"/>
-              </g>
-              {% endfor %}
-            </g>
-            <circle r="5" fill="currentColor" stroke="none"/>
-          </g>
-        </svg>
-  <h2>Preparing your lesson…</h2>
-</div>
+{% include "_lesson_loader.html" %}
 <header><a class="wordmark" href="{{ url_for('subject',subject=subject) }}">Conceptly</a><h1>{{ name }}</h1>
 <div id="milestones" role="progressbar" aria-label="Lesson progress"></div><button class="orb-key" type="button" id="freeze" aria-label="Pause after this sentence" title="Pause after this sentence">{{ icon('pause','pause-icon') }}{{ icon('play','play-icon') }}</button>
 {{ key('contents','list','Lesson outline') }}</header>

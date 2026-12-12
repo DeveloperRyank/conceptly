@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/static/css/motion.css">
   <link rel="stylesheet" href="/static/css/motion-app.css">
   <script src="/static/js/motion.js"></script>
+  {% if student %}<link rel="stylesheet" href="/static/css/lesson-loader.css">{% endif %}
 </head>
 <body class="page-{{ request.endpoint or 'unknown' }} {{ 'signed-in' if student else 'public-page' }}">
   {% from "icons.html" import icon %}
@@ -81,7 +82,10 @@
   </footer>
 
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/interface.js') }}"></script>
+  {% if student and request.endpoint != 'lesson' %}
+  <template id="lesson-transition">{% include "_lesson_loader.html" %}</template>
+  {% endif %}
+  <script src="/static/js/interface.js?v=lab-3"></script>
   <script src="/static/js/motion-app.js"></script>
   {% block scripts %}{% endblock %}
 </body>

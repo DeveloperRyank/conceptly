@@ -36,3 +36,29 @@
     }
   });
 })();
+
+// Show preparation during network and server time, before the player can paint.
+(() => {
+  const template = document.getElementById("lesson-transition");
+  if (!template) return;
+  let pending, timeout;
+  function clear() {
+    clearTimeout(timeout);
+    pending?.remove();
+    pending = null;
+  }
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href]');
+    if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+        link.target || link.hasAttribute("download") || link.origin !== location.origin ||
+        !link.pathname.startsWith("/lesson/")) return;
+    if (pending) return event.preventDefault();
+    pending = template.content.firstElementChild.cloneNode(true);
+    document.body.append(pending);
+    timeout = setTimeout(clear, 30000);
+  });
+  window.addEventListener("pageshow", clear);
+  window.addEventListener("pagehide", clear);
+  window.addEventListener("keydown", e => { if (e.key === "Escape") clear(); });
+})();

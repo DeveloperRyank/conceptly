@@ -1,0 +1,81 @@
+/* Same artwork on the outgoing page and the whiteboard's first paint. */
+#lesson-loader {
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 2vh, 22px);
+  text-align: center;
+  width: 100%;
+  color: #f6f3ee;
+}
+body > #lesson-loader {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  align-content: center;
+  background: radial-gradient(circle, #aec9ff15 1px, transparent 1.4px) center/34px 34px,
+              radial-gradient(ellipse at 50% 24%, #192f55, #0b1730 80%);
+}
+#studio:not(.preparing) #lesson-loader { display: none; }
+#studio.preparing { animation: none; }
+body #lesson-loader h2, #studio #lesson-loader h2 {
+  margin: 0;
+  font: 600 clamp(22px, 2.3vw, 32px)/1.2 "Bricolage Grotesque", sans-serif;
+  letter-spacing: -.035em;
+  color: #f6f3ee;
+  text-transform: none;
+}
+#lesson-loader .science-loader { width: min(82vw, 420px, 140vh); height: auto; overflow: visible; }
+#lesson-loader .loader-flask { transform-origin:55px 78px; filter:drop-shadow(0 0 8px #39dcc045); }
+#lesson-loader .flask-liquid { transform-origin:55px 82px; }
+#lesson-loader .atom-orbits { transform-box:fill-box; transform-origin:center; }
+#lesson-loader .electron, #lesson-loader .nucleus { filter:drop-shadow(0 0 6px #ff796cc0); }
+#lesson-loader .wave-point { filter:drop-shadow(0 0 6px #ffcc63); }
+#lesson-loader .loading-dot { display:inline-block; color:#8df6dc; }
+#lesson-loader .loading-dot:nth-child(2) { color:#ff897c; }
+#lesson-loader .loading-dot:last-child { color:#ffd477; }
+@media (prefers-reduced-motion: no-preference) {
+  #lesson-loader .loader-flask { animation: lab-mix 1.8s ease-in-out infinite; }
+  #lesson-loader .flask-liquid { animation: lab-liquid 1.8s ease-in-out infinite; }
+  #lesson-loader .flask-bubble { animation: lab-rise 1.45s ease-out infinite; }
+  #lesson-loader .atom-orbits { animation: lab-spin 5s linear infinite; }
+  #lesson-loader .electron { animation: lab-orbit 1.8s linear infinite; }
+  #lesson-loader .wave-point { animation: lab-wave 1.85s linear infinite alternate; }
+  #lesson-loader .loading-dot { animation: lab-dot 1.5s ease-in-out infinite; }
+  #lesson-loader .loading-dot:nth-child(2) { animation-delay:.16s; }
+  #lesson-loader .loading-dot:last-child { animation-delay:.32s; }
+}
+@keyframes lab-mix {
+  0%,100% { transform:translateY(3px) rotate(-14deg); }
+  50% { transform:translateY(-6px) rotate(14deg); }
+}
+@keyframes lab-liquid {
+  0%,100% { transform:rotate(20deg); }
+  50% { transform:rotate(-20deg); }
+}
+@keyframes lab-rise {
+  from { transform:translateY(5px); opacity:0; }
+  20%,65% { opacity:1; }
+  to { transform:translateY(-43px); opacity:0; }
+}
+@keyframes lab-spin { to { transform:rotate(360deg); } }
+@keyframes lab-orbit { from { stroke-dashoffset:0; } to { stroke-dashoffset:-100; } }
+@keyframes lab-wave {
+  0% { transform:translate(0px, 0px); }
+  6.25% { transform:translate(5px, -11.8125px); }
+  12.5% { transform:translate(10px, -20.25px); }
+  18.75% { transform:translate(15px, -25.3125px); }
+  25% { transform:translate(20px, -27px); }
+  31.25% { transform:translate(25px, -25.3125px); }
+  37.5% { transform:translate(30px, -20.25px); }
+  43.75% { transform:translate(35px, -11.8125px); }
+  50% { transform:translate(40px, 0px); }
+  56.25% { transform:translate(45px, 11.8125px); }
+  62.5% { transform:translate(50px, 20.25px); }
+  68.75% { transform:translate(55px, 25.3125px); }
+  75% { transform:translate(60px, 27px); }
+  81.25% { transform:translate(65px, 25.3125px); }
+  87.5% { transform:translate(70px, 20.25px); }
+  93.75% { transform:translate(75px, 11.8125px); }
+  100% { transform:translate(80px, 0px); }
+}
+@keyframes lab-dot { 0%,50%,100% {transform:translateY(0)} 25% {transform:translateY(-.23em)} }

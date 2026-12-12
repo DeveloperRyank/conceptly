@@ -498,7 +498,6 @@ body.page-lesson {
   outline-offset: -2px;
 }
 
-#lesson-loader,
 #studio.preparing > :not(#lesson-loader) {
   display: none;
 }
@@ -507,17 +506,6 @@ body.page-lesson {
   grid-template-rows: 1fr;
   place-items: center;
 }
-#studio.preparing #lesson-loader {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 20px;
-  width: 100%;
-}
-#studio #lesson-loader h2 {
-  font-size: clamp(1.35rem, 2.4vw, 1.9rem);
-}
-
 #studio #freeze:not(.paused) .play-icon,
 #studio #freeze.paused .pause-icon {
   display: none;
@@ -844,56 +832,4 @@ body.page-lesson {
   font-size: 15px;
   text-align: center;
   color: #c4cfe0;
-}
-
-/* Start with the first paint, independently of the player or audio clock. */
-#lesson-loader .science-loader {
-  width: min(320px, 90%);
-  height: 120px;
-  overflow: visible;
-  color: #ff796c;
-  filter: drop-shadow(0 0 9px #ff796c42);
-}
-#lesson-loader .loader-atom { color: #f6f3ee; }
-#lesson-loader .loader-flask {
-  transform-origin: 62px 70px;
-  animation: mix-flask 1.6s ease-in-out infinite;
-}
-#lesson-loader .flask-liquid {
-  transform-origin: 62px 80px;
-  animation: tilt-liquid .8s ease-in-out infinite alternate;
-}
-#lesson-loader .flask-bubble { animation: float-bubble .8s ease-out infinite; }
-#lesson-loader .flask-bubble.second { animation-delay: -.4s; }
-#lesson-loader .atom-orbits {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: turn-atom 4.8s linear infinite;
-}
-#lesson-loader .electron {
-  stroke: #ff796c;
-  stroke-width: 8;
-  stroke-dasharray: .3 99.7;
-  animation: orbit-electron 1.6s linear infinite;
-}
-#lesson-loader .atom-orbits g:nth-child(2) .electron { animation-delay: -.53s; }
-#lesson-loader .atom-orbits g:nth-child(3) .electron { animation-delay: -1.06s; }
-@keyframes turn-atom { to { transform: rotate(360deg); } }
-@keyframes orbit-electron { to { stroke-dashoffset: -100; } }
-@keyframes mix-flask {
-  0%,100% { transform: translateY(4px) rotate(-13deg); }
-  50% { transform: translateY(-5px) rotate(13deg); }
-}
-@keyframes tilt-liquid {
-  from { transform: rotate(17deg); }
-  to { transform: rotate(-17deg); }
-}
-@keyframes float-bubble {
-  from { opacity: 0; transform: translateY(8px); }
-  25% { opacity: 1; }
-  to { opacity: 0; transform: translateY(-28px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #studio #lesson-loader * { animation:none !important; }
-  #studio #lesson-loader .loader-atom { color:var(--cm-coral); }
 }
