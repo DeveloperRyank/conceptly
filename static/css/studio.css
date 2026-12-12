@@ -833,3 +833,15 @@ body.page-lesson {
   text-align: center;
   color: #c4cfe0;
 }
+
+/* Keep the question anchored above the running calculation. */
+#studio #working .ink-line[data-problem] {
+  color: #f6f3ee;
+  font-weight: 500;
+  padding-left: .75em;
+  border-left: 2px solid #ff897c;
+}
+#studio #working .ink-line[hidden] { display: none; }
+#studio #working:has([data-problem]) { gap: .48em; }
+#studio #paper:has([data-problem]) { padding-top: clamp(10px, 4vh, 40px); }
+#studio #working .ink-line[data-writing] { color: #fff7ee; }

@@ -118,6 +118,20 @@ def main():
                           }
                           return mistakes.length===0 && course.filter(b=>b.challenge).length===2;
                         }""")
+                        # One board through prediction, working and the final check.
+                        page.evaluate("""()=>{
+                          jump(course.findIndex(b=>b.predict));
+                          window.problemLine=document.querySelector('#working [data-problem]');
+                          afterPart(course[index]);
+                        }""")
+                        page.locator('#answer').wait_for()
+                        page.locator('#skip').click()
+                        assert page.evaluate("""()=>{
+                          const sheet=course[index].sheet;
+                          while(course[index+1]?.sheet===sheet) {index++;paint(course[index]);}
+                          return !!window.problemLine && window.problemLine.isConnected &&
+                            !window.problemLine.hidden && document.querySelectorAll('#working .ink-line').length>=4;
+                        }""")
                         page.evaluate("jump(course.findIndex(b=>b.title==='The normal is our reference'))")
                         page.evaluate("askTutor('', 'boundary')")
                         page.locator("#answer").wait_for()

@@ -263,10 +263,34 @@ function prepareCourse(data, subject, topic) {
       ];
   }
   laboratorySteps(sheets, subject, topic);
+  // The compiler paginates on paper size. Keep each worked problem together.
+  for (let i = sheets.length - 1; i > 0; i--) {
+    if (
+      sheets[i].section === "continuation" &&
+      ["example", "continuation"].includes(sheets[i - 1].section)
+    ) {
+      sheets[i - 1].beats.push(...sheets[i].beats);
+      sheets.splice(i, 1);
+    }
+  }
   const course = [],
     seen = new Set();
   for (const sheet of sheets) {
-    let prior = [];
+    // Keep the last relationship visible while extending the same concept.
+    const last = course.at(-1);
+    const extendsConcept =
+      last?.concept &&
+      last.concept === sheet.beats[0]?.concept &&
+      !last.sheet.section &&
+      !sheet.section &&
+      !last.scene &&
+      !last.figure &&
+      !last.actions.length &&
+      sheet.beats[0].lines.length;
+    let prior = extendsConcept ? last.lines.slice(-1) : [];
+    const example = sheet.section === "example" || sheet.section === "test";
+    const question = example ? sheet.beats[0]?.lines.slice() || [] : [];
+    for (const line of question) line.problem = true;
     for (let b of sheet.beats) {
       b.title = sheet.title;
       const scene = course.length ? simulationFor(b, subject, topic) : null;
@@ -295,22 +319,43 @@ function prepareCourse(data, subject, topic) {
       }
       const lines = b.lines.splice(0);
       do {
-        const next = lines.splice(0, b.scene || b.figure ? 1 : 3);
-        prior = prior
-          .concat(next)
-          .slice(b.scene || b.figure || b.actions.length ? -1 : -3);
+        const visual = b.scene || b.figure || b.actions.length;
+        const next = lines.splice(
+          0,
+          visual ? 1 : lines[0]?.problem ? lines.length : 3,
+        );
+        const history = prior.concat(next);
+        prior = visual
+          ? history.slice(-1)
+          : example
+            ? [
+                ...history.filter((l) => l.problem),
+                ...history.filter((l) => !l.problem).slice(-6),
+              ]
+            : history.slice(-5);
         const words = b.text || next.map((l) => l.text).join(". ") || b.title;
         const chunks = sentenceParts(words);
         course.push({
           ...b,
           sheet,
           lines: [...prior],
+          additions: next,
           chunks: chunks.map(cleanInk).filter(Boolean),
         });
         if (lines.length) b = { ...b, text: "" };
       } while (lines.length);
     }
   }
+  // Ask for the next operation once the learner has seen a method in use.
+  const guided = course.find(
+    (b, i) =>
+      b.section === "example" &&
+      course[i + 1]?.sheet === b.sheet &&
+      !b.title.startsWith("Test question") &&
+      b.lines.some((l) => l.problem) &&
+      b.lines.some((l) => !l.problem),
+  );
+  if (guided) guided.predict = true;
   for (const [i, b] of course.entries()) {
     if (
       b.title.startsWith("Test question") &&

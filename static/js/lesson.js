@@ -27,12 +27,12 @@ const log = [],
 function notify(text) {
   clearTimeout(noticeTimer);
   byId("notice").textContent = cleanInk(text);
-  const notice=byId("notice");
+  const notice = byId("notice");
   notice.classList.remove("cm-out");
-  noticeTimer=setTimeout(()=>{
+  noticeTimer = setTimeout(() => {
     notice.classList.add("cm-out");
-    noticeTimer=setTimeout(()=>notice.textContent="",240);
-  },6760);
+    noticeTimer = setTimeout(() => (notice.textContent = ""), 240);
+  }, 6760);
 }
 function halt() {
   epoch++;
@@ -77,7 +77,12 @@ function fitBoard() {
     box.scrollWidth > box.clientWidth + 1;
   let size = parseFloat(getComputedStyle(box).fontSize);
   // Retire older working before shrinking the current explanation.
-  for (const line of box.querySelectorAll("[data-prior]")) {
+  for (const line of box.querySelectorAll("[data-prior]:not([data-problem])")) {
+    if (box.scrollHeight <= box.clientHeight + 1) break;
+    line.hidden = true;
+  }
+  // On very short screens keep the current operation readable first.
+  for (const line of box.querySelectorAll("[data-prior][data-problem]")) {
     if (box.scrollHeight <= box.clientHeight + 1) break;
     line.hidden = true;
   }
@@ -172,7 +177,8 @@ function sceneInk(host) {
       label.style.opacity = Math.max(0, Math.min(1, (p - 0.52) * 3));
   };
 }
-let drawBoard, remeasureInk,
+let drawBoard,
+  remeasureInk,
   inkFrame,
   inkProgress = 0;
 function renderInk(p) {
@@ -182,7 +188,8 @@ function renderInk(p) {
 }
 function followVoice(beat, ms) {
   if (!drawBoard) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return renderInk(1);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return renderInk(1);
   const id = epoch,
     start = performance.now();
   const elapsed = beat.chunks.slice(0, chunk).join(" ").length;
@@ -208,10 +215,11 @@ function paint(b) {
   if (shown === b) return;
   const previous = shown;
   shown = b;
-  byId("answer").classList.remove("cm-right","cm-retry");
+  byId("answer").classList.remove("cm-right", "cm-retry");
   inkProgress = 0;
   drawBoard = remeasureInk = null;
-  byId("heading").textContent = b.title;
+  if (byId("heading").textContent !== b.title)
+    byId("heading").textContent = b.title;
   const marks = byId("milestones"),
     sections = [...new Set(course.map((c) => c.sheet))],
     position = sections.indexOf(b.sheet);
@@ -231,22 +239,33 @@ function paint(b) {
     Math.round((100 * (index + 1)) / course.length),
   );
   const working = byId("working");
-  working.replaceChildren(
-    ...b.lines.map((l) => {
-      const el = document.createElement("button");
-      el.type = "button";
-      if (previous?.lines.includes(l)) el.dataset.prior = "";
-      el.className = "ink-line";
-      el.title = "Explain this line";
-      el.onclick = () =>
-        askTutor("Explain this line: " + l.text, "simplify", b);
-      const target = l.emphasis
-        ? el.appendChild(document.createElement("strong"))
-        : el;
-      typeset(target, l.text);
-      return el;
-    }),
-  );
+  // Keep existing ink in place. Only new reasoning gets a writing animation.
+  const retained = new Map();
+  for (const el of [...working.children]) {
+    if (previous && b.lines.includes(el.boardLine)) {
+      retained.set(el.boardLine, el);
+      el.dataset.prior = "";
+      el.style.clipPath = "";
+      el.removeAttribute("data-writing");
+    } else el.remove();
+  }
+  for (const line of b.lines) {
+    if (retained.has(line)) continue;
+    const el = document.createElement("button");
+    el.boardLine = line;
+    if (!b.additions.includes(line)) el.dataset.prior = "";
+    el.type = "button";
+    el.className = "ink-line";
+    if (line.problem) el.dataset.problem = "";
+    el.title = "Explain this line";
+    el.onclick = () =>
+      askTutor("Explain this line: " + line.text, "simplify", shown);
+    const target = line.emphasis
+      ? el.appendChild(document.createElement("strong"))
+      : el;
+    typeset(target, line.text);
+    working.append(el);
+  }
   let diagram;
   try {
     diagram = illustration(byId("illustration"), b, (state, user) => {
@@ -274,7 +293,7 @@ function paint(b) {
     working.append(clue);
   }
   const fresh = Array.from(working.children).filter(
-    (el, i) => !previous?.lines.includes(b.lines[i]),
+    (el) => !el.hasAttribute("data-prior"),
   );
   let lines;
   remeasureInk = () => {
@@ -445,7 +464,15 @@ function continueLesson() {
     if (!completed) recordActivity(true);
     completed = true;
     notify("Lesson complete.");
-  } else jump(index + 1);
+  } else {
+    if (last !== course[index]) return;
+    paused = pauseRequested = false;
+    resumeAction = null;
+    pauseState();
+    index++;
+    chunk = 0;
+    playPart();
+  }
 }
 byId("skip").onclick = continueLesson;
 check.onsubmit = (e) => {
@@ -454,6 +481,11 @@ check.onsubmit = (e) => {
   if (value && waiting && !check.hidden) askTutor(value, "speech", waiting.b);
 };
 function afterPart(b) {
+  if (b.predict && !b.predictionAsked) {
+    b.predictionAsked = true;
+    askTutor("", "boundary", b);
+    return;
+  }
   if (b.challenge) {
     hold(b, "Try the question before viewing the working.", "challenge");
     return;
@@ -540,21 +572,24 @@ async function askTutor(text, intent, b = course[index]) {
       intent,
       question_id: questionId,
       step: b.text || b.chunks.join(" "),
+      predict: Boolean(b.predict && intent === "boundary"),
       concept: b.concept,
       scene: b.saved,
       log,
       recent,
       speech: text,
       challenge:
-        answering && pending.kind === "challenge" ? b.lines[0]?.text : null,
+        answering && pending.kind === "challenge"
+          ? b.lines.map((l) => l.text).join(" ")
+          : null,
       working: b.lines.map((l) => l.text),
     });
     const data = await readJSON(response);
     if (id !== epoch) return;
-    if(answering && typeof data.graded==="boolean"){
-      const board=byId("answer");
-      board.classList.remove("cm-right","cm-retry");
-      board.classList.add(data.graded?"cm-right":"cm-retry");
+    if (answering && typeof data.graded === "boolean") {
+      const board = byId("answer");
+      board.classList.remove("cm-right", "cm-retry");
+      board.classList.add(data.graded ? "cm-right" : "cm-retry");
     }
     const reply = cleanInk(data.say);
     if (!response.ok || !reply)
@@ -589,7 +624,9 @@ async function askTutor(text, intent, b = course[index]) {
     if (intent === "boundary") {
       hold(
         b,
-        "How would you explain this step in your own words?",
+        b.predict
+          ? "What step would you take next, and why?"
+          : "How would you explain this step in your own words?",
         "reflection",
       );
     } else {

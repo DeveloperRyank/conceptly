@@ -1325,7 +1325,7 @@ def lesson_response():
             or question.get("id") != data.get("question_id")):
         question = {}
     valid = classifier.tagged_concepts(subject, topic)
-    context = {k:data.get(k) for k in ("step", "working", "scene", "log", "recent", "concept", "intent")}
+    context = {k:data.get(k) for k in ("step", "working", "scene", "log", "recent", "concept", "intent", "predict")}
     challenge = str(data.get("challenge") or "")[:1200]
     if challenge and not question:
         question = _lesson_challenge(subject, topic, challenge, valid)
@@ -1333,7 +1333,8 @@ def lesson_response():
 Reply in JSON with say (under 55 words, no emoji), move (continue, elaborate, simplify,
 ask_open, repeat), concept (exact relevant slug from allowed or null), correct (boolean or null).
 Use actual scene values. Compare equivalent answers with the reference when available. On a boundary use ask_open and ask one short, answerable prediction or application
-about the current step. Do not reveal the answer. For errors, identify the particular
+about the current step. When predict is true, use the actual problem and working to ask
+which operation comes next and why. Avoid asking for a fact already visible on the board. Do not reveal the answer. For errors, identify the particular
 misconception and give one hint to try again. For correct answers, explain briefly why.
 When grading a prior question use move continue. Only use a concept tag supported by the question.
 On simplify give a simpler explanation. Answer questions directly. Only grade if speech
