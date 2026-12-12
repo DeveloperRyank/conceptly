@@ -172,7 +172,7 @@ function sceneInk(host) {
       label.style.opacity = Math.max(0, Math.min(1, (p - 0.52) * 3));
   };
 }
-let drawBoard,
+let drawBoard, remeasureInk,
   inkFrame,
   inkProgress = 0;
 function renderInk(p) {
@@ -189,9 +189,12 @@ function followVoice(beat, ms) {
   const length = beat.chunks.join(" ").length || 1;
   function frame() {
     if (epoch !== id || !drawBoard) return;
+    // Begin the first strokes even while the server buffers the next sentence.
+    // Cap that lead, then follow the voice without ever erasing existing ink.
+    const elapsedFraction = (performance.now() - start) / ms;
     const progress = Voice.isDone()
-      ? Math.min(1, (performance.now() - start) / ms)
-      : Voice.progress(ms / 1000);
+      ? Math.min(1, elapsedFraction)
+      : Math.max(Math.min(0.15, elapsedFraction), Voice.progress(ms / 1000));
     renderInk(
       (elapsed + progress * (beat.chunks[chunk]?.length || length)) /
         (length * 0.83),
@@ -207,7 +210,7 @@ function paint(b) {
   shown = b;
   byId("answer").classList.remove("cm-right","cm-retry");
   inkProgress = 0;
-  drawBoard = null;
+  drawBoard = remeasureInk = null;
   byId("heading").textContent = b.title;
   const marks = byId("milestones"),
     sections = [...new Set(course.map((c) => c.sheet))],
@@ -273,7 +276,11 @@ function paint(b) {
   const fresh = Array.from(working.children).filter(
     (el, i) => !previous?.lines.includes(b.lines[i]),
   );
-  const lines = fresh.map(revealLine);
+  let lines;
+  remeasureInk = () => {
+    lines = fresh.map(revealLine);
+  };
+  remeasureInk();
   // Keep short notes in time with the first spoken thought, then leave them readable.
   const share =
     b.scene || b.figure || b.actions.length
@@ -294,10 +301,16 @@ function paint(b) {
   };
   renderInk(matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0);
 }
-window.addEventListener("resize", () => {
-  renderInk(1);
+function refitInk() {
+  if (!shown) return;
   fitBoard();
-});
+  if (drawBoard) {
+    remeasureInk();
+    drawBoard(inkProgress);
+  }
+}
+window.addEventListener("resize", refitInk);
+document.fonts.ready.then(refitInk);
 let pauseRequested = false,
   resumeAction = null,
   reading = false;

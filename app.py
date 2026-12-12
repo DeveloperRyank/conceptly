@@ -193,6 +193,8 @@ def _student_error(exc):
     text = str(exc).strip() or exc.__class__.__name__
     app.logger.warning("%s failed: %s", request.path, text)
     lowered = text.lower()
+    if "unplayable" in lowered and "lesson" in lowered:
+        return "The lesson failed its content checks. Try redrawing it or choose another topic."
     for needle, friendly in _ERROR_COPY:
         if needle in lowered:
             return friendly
@@ -271,7 +273,9 @@ ALLOWED_UPLOAD_MIME = {
 
 def _gkey(subject, topic, sid=None):
     sid = sid if sid is not None else profile.current_sid()
-    return f"{sid}|{subject}:{topic}|{tutor.SCRIPT_VERSION}"
+    # An error from older teaching material must not block its corrected revision.
+    revision = tutor.lesson_reference_fingerprint(subject, topic)
+    return f"{sid}|{subject}:{topic}|{revision}|{tutor.SCRIPT_VERSION}"
 
 
 def topic_ready(subject, topic):

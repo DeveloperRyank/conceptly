@@ -15,6 +15,7 @@ import profile
 import classifier
 import curriculum
 import notes
+import concepts
 import tutor
 import llm
 import app as web
@@ -142,6 +143,26 @@ class TeachingTests(unittest.TestCase):
             self.assertNotIn(b'Your learning profile',response.data);self.assertIn(b'LESSON_REVISION',response.data)
             self.assertNotIn(b'<script>unsafe()</script>',response.data)
             self.assertNotIn(b'learning-profile',response.data)
+    def test_reviewed_lesson_recovery(self):
+        for subject,topic in [('physics','waves_ii'),('mathematics','matrices_transformations')]:
+            old=f"{self.a}|{subject}:{topic}|{tutor.SCRIPT_VERSION}"
+            profile.queue_generation(old)
+            profile.finish_generation(old,error="Previous review failed")
+            path=f"/api/lesson/{subject}/{topic}"
+            with patch.object(web,'_prefetch_narration'), patch.object(llm,'chat',side_effect=AssertionError):
+                result=self.client.get(path+'/status').get_json()
+                self.assertEqual(result,{'status':'ready','error':None})
+                script=self.client.get(path+'/data').get_json()['lesson']
+                slugs={c['slug'] for c in concepts.concepts_for(subject,topic)}
+                self.assertTrue(slugs)
+                self.assertFalse(slugs-{op.get('concept') for op in script['steps']})
+                self.assertFalse(tutor.lesson_depth_problems(script))
+
+    def test_reviewed_capacitor_core_covers_map(self):
+        core=tutor._reviewed_core_data("physics","capacitors")
+        self.assertEqual({c['slug'] for c in concepts.concepts_for("physics","capacitors")},
+                         {row['concept'] for row in core if 'concept' in row})
+
     def test_20_csrf_and_auth_unchanged(self):
         self.assertEqual(self.client.post('/api/ask',json={'question':'why'}).status_code,400)
         self.assertEqual(web.app.test_client().get('/api/lesson/mathematics/numbers/data').status_code,401)
@@ -268,7 +289,7 @@ class StructuredLessonTests(unittest.TestCase):
         for subject,topic in [('physics','waves_ii'),('mathematics','matrices_transformations')]:
             evidence=[{'question':'A saved fixture question','answer':'My earlier answer','feedback':'Use the correct units'}]
             with patch.object(tutor.llm,'chat',side_effect=AssertionError('provider should not be needed')):
-                script=tutor.generate_lesson(subject,topic,[],'',evidence=evidence)
+                script=tutor.generate_lesson(subject,topic,[],'',concept_list=concepts.concepts_for(subject,topic),evidence=evidence)
                 self.assertEqual(tutor.validate_script(script,subject=subject),[])
                 self.assertEqual(tutor.lesson_depth_problems(script),[])
                 self.assertEqual(script['personalization'],evidence)

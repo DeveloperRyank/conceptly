@@ -32,7 +32,10 @@ def main():
         old=profile.DB_PATH;profile.DB_PATH=Path(tmp)/'browser.db';profile.init_db()
         sid=profile.create_account('Browser fixture','Form 3','browser@example.invalid','Fixture-only-password-83',birth_date='2005-01-01')
         cookie=web.app.session_interface.get_signing_serializer(web.app).dumps({'sid':sid,'_csrf':'browser-csrf'})
+        live_state=web.lesson_state
         def state(subject,topic,*a,**kw):
+            if topic in {"waves_ii","matrices_transformations"}:
+                return live_state(subject,topic,*a,**kw)
             if topic=="refraction_of_light":
                 with patch.object(tutor,"_generate_lesson_draft",side_effect=RuntimeError("offline")):
                     return ("ready",None,tutor.generate_lesson(subject,topic,[],"",notes=web.notes.topic_notes(subject,topic)))
@@ -49,6 +52,31 @@ def main():
                         context=browser.new_context(viewport={'width':width,'height':844 if width==390 else 900},has_touch=True,reduced_motion='reduce')
                         context.add_cookies([{'name':'session','value':cookie,'url':base}]);context.add_init_script(MOCK_SPEECH)
                         page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.emulate_media(reduced_motion="no-preference")
+                        for topic in ("physics/waves_ii","mathematics/matrices_transformations"):
+                            page.goto(base+"/lesson/"+topic)
+                            page.locator("#studio:not(.preparing)").wait_for(timeout=10000)
+                            assert page.evaluate("course.length > 0"),page.locator("#notice").inner_text()
+                            page.wait_for_timeout(180)
+                            first=page.evaluate("inkProgress")
+                            page.set_viewport_size({"width":width,"height":810})
+                            page.wait_for_timeout(230)
+                            assert 0 < first < page.evaluate("inkProgress") < 1
+                            assert page.locator("#working [data-writing]").count()
+                            if topic=="physics/waves_ii":
+                                # Simulate a speech engine that has not produced a first sample.
+                                page.evaluate("""()=>{
+                                  speechSynthesis.speak=()=>{};
+                                  jump(course.findIndex(b=>b.scene?.id==='wave'));
+                                }""")
+                                page.wait_for_timeout(300)
+                                assert page.evaluate("!Voice.hasStarted() && inkProgress>0 && inkProgress<1")
+                                grip=page.locator(".grip")
+                                start=grip.get_attribute("aria-valuenow")
+                                grip.press("ArrowUp")
+                                assert grip.get_attribute("aria-valuenow")!=start
+                            page.set_viewport_size({"width":width,"height":844 if width==390 else 900})
+                        page.emulate_media(reduced_motion="reduce")
                         before=profile.get_history(sid=sid)
                         page.goto(base+'/lesson/physics/refraction_of_light')
                         page.locator('#milestones i').first.wait_for()

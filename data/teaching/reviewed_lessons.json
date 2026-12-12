@@ -52,7 +52,8 @@
             "say": "If the determinant is nonzero, swap the diagonal entries, negate the other two entries and divide every entry by the determinant. Verify the candidate by multiplying to obtain the identity matrix.",
             "write": "A⁻¹ = [[d,-b],[-c,a]]/(ad - bc)"
           }
-        ]
+        ],
+        "concept": "matrix_determinants"
       },
       {
         "title": "Rotation and reflection",
@@ -65,7 +66,8 @@
             "say": "Reflection in the y-axis reverses the horizontal coordinate and leaves the vertical coordinate unchanged. A point on that axis stays fixed. Compare this with reflection in the x-axis, which reverses y instead.",
             "write": "Reflection in y-axis: (x,y) → (-x,y)"
           }
-        ]
+        ],
+        "concept": "rotation_transformations"
       },
       {
         "title": "Composition and translation",
@@ -78,7 +80,8 @@
             "say": "Translation adds a fixed vector to a position. An ordinary two by two linear matrix fixes the origin, so it cannot represent a nonzero translation on its own. Keep the vector addition explicit.",
             "write": "Translation by (u,v): (x,y) → (x+u,y+v)"
           }
-        ]
+        ],
+        "concept": "combined_transformations"
       },
       {
         "title": "Traps and useful checks",
@@ -140,7 +143,8 @@
         "check": {
           "say": "Use a row operation: subtract three halves of row one from row two. This preserves determinant and produces [[2,1],[0,5/2]]. Its triangular determinant is 2 times 5/2, also five.",
           "write": "Row₂ - (3/2)Row₁ gives det = 2 × (5/2) = 5"
-        }
+        },
+        "concept": "matrix_determinants"
       },
       {
         "title": "Finding and checking an inverse",
@@ -174,7 +178,8 @@
         "check": {
           "say": "Multiply A by this candidate. The four numerators are 8 minus 3, negative 2 plus 2, 12 minus 12, and negative 3 plus 8. Dividing by five gives the identity entries one, zero, zero, one.",
           "write": "AA⁻¹ = (1/5)[[5,0],[0,5]] = I"
-        }
+        },
+        "concept": "inverse_matrices"
       },
       {
         "title": "A ninety degree rotation",
@@ -208,7 +213,8 @@
         "check": {
           "say": "Rotate the image ninety degrees clockwise, using x,y maps to y,negative x. Applied to negative two,three, this gives three,two, recovering P. The inverse check confirms the chosen direction as well as the coordinates.",
           "write": "Clockwise inverse: (-2,3) → (3,2)"
-        }
+        },
+        "concept": "rotation_transformations"
       },
       {
         "title": "Reflection followed by translation",
@@ -242,7 +248,8 @@
         "check": {
           "say": "Reverse the sequence using inverse operations. Subtract the translation vector from negative two,negative two to get negative four,negative three. Reflect that in the y-axis to recover four,negative three. Recovering the starting point checks the entire chain.",
           "write": "(-2,-2) - (2,1) = (-4,-3) → (4,-3)"
-        }
+        },
+        "concept": "combined_transformations"
       }
     ]
   },
@@ -260,7 +267,8 @@
             "say": "One oscillation takes a period T, so frequency and period are reciprocals. During one period a progressive wave advances one wavelength. Dividing that distance by the period gives the wave-speed relationship.",
             "write": "T = 1/f; v = λ/T = fλ"
           }
-        ]
+        ],
+        "concept": "wave_speed_frequency_and_wavelength"
       },
       {
         "title": "Wavefronts and direction",
@@ -286,7 +294,8 @@
             "say": "At oblique incidence the wave can also change direction. Entering a slower region bends it towards the normal. At normal incidence, speed and wavelength can still change even though the ray continues straight.",
             "write": "Slower region: towards normal for oblique incidence"
           }
-        ]
+        ],
+        "concept": "refraction_of_waves"
       },
       {
         "title": "Diffraction and gap size",
@@ -299,7 +308,8 @@
             "say": "A gap much wider than the wavelength produces a relatively narrow spreading region near its edges. A gap comparable with a wavelength gives conspicuous spreading. This comparison must hold other wave conditions constant.",
             "write": "Wide gap relative to λ: less relative spreading"
           }
-        ]
+        ],
+        "concept": "diffraction"
       },
       {
         "title": "Superposition and phase",
@@ -312,7 +322,8 @@
             "say": "For coherent sources initially in phase, path differences of whole wavelengths give constructive interference. Odd half-wavelengths give destructive interference. Stable phase relationships are necessary to maintain a stationary pattern of reinforcement and cancellation.",
             "write": "Constructive: Δ = nλ; destructive: Δ = (n+1/2)λ"
           }
-        ]
+        ],
+        "concept": "interference_and_path_difference"
       },
       {
         "title": "Standing waves on a string",
@@ -325,7 +336,8 @@
             "say": "For a string fixed at both ends, each loop between neighbouring nodes occupies half a wavelength. A pattern with n antinodes therefore fits n half-wavelengths into the string length. The end conditions matter.",
             "write": "Fixed ends: L = nλ/2"
           }
-        ]
+        ],
+        "concept": "standing_waves"
       },
       {
         "title": "Common mistakes to avoid",
@@ -387,7 +399,8 @@
         "check": {
           "say": "The period is one over twenty seconds, or zero point zero five seconds. At the calculated speed the wave travels zero point zero three metres in one period. Four such distances reconstruct the measured twelve centimetres.",
           "write": "T=0.050 s; vT=0.030 m; 4vT=0.12 m"
-        }
+        },
+        "concept": "wave_speed_frequency_and_wavelength"
       },
       {
         "title": "Refraction with a fixed source frequency",
@@ -421,7 +434,8 @@
         "check": {
           "say": "Compare ratios using the unrounded sine value. Sine thirty divided by zero point three seven five equals four thirds. The wavelength ratio zero point zero eight divided by zero point zero six is also four thirds, agreeing with the speed ratio.",
           "write": "sin i/sin r = λ₁/λ₂ = v₁/v₂ = 4/3"
-        }
+        },
+        "concept": "refraction_of_waves"
       },
       {
         "title": "A third harmonic on a fixed string",
@@ -455,7 +469,8 @@
         "check": {
           "say": "Check through the fundamental frequency. A string of this length and speed has fundamental frequency v divided by twice L: one hundred twenty divided by three equals forty hertz. Three times forty recovers the stated one hundred twenty hertz.",
           "write": "f₁ = v/(2L) = 40 Hz; 3f₁ = 120 Hz"
-        }
+        },
+        "concept": "standing_waves"
       },
       {
         "title": "Predicting sound interference from path difference",
@@ -489,7 +504,8 @@
         "check": {
           "say": "Check with phase difference: two pi times path difference divided by wavelength gives two pi radians for the first case and pi radians for the second. These are respectively a full cycle and half cycle, confirming the predictions.",
           "write": "Phase differences: 2π and π radians"
-        }
+        },
+        "concept": "interference_and_path_difference"
       }
     ]
   }

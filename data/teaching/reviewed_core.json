@@ -11,7 +11,8 @@
           "say": "Use one plate’s charge magnitude in Q equals C times V, not the sum of positive and negative magnitudes. Convert microfarads to farads first. With fixed capacitance, the graph of voltage against accumulated charge is straight.",
           "write": "Q = CV; 1 µF = 10⁻⁶ F"
         }
-      ]
+      ],
+      "concept": "capacitor_charge"
     },
     {
       "title": "Deriving stored energy",
@@ -24,7 +25,8 @@
           "say": "The charge-averaged voltage is half the final voltage, so energy is total charge times V over two. This is not average charge times voltage. Voltage is linear in charge here, not necessarily in charging time.",
           "write": "E = ½ QV = ½ CV² = Q²/(2C)"
         }
-      ]
+      ],
+      "concept": "capacitor_charge_and_energy"
     },
     {
       "title": "Changing gap and overlap at fixed charge",
@@ -37,7 +39,8 @@
           "say": "Now increase the overlapping plate area while keeping charge and gap fixed. Surface charge density Q over A falls, reducing the field and hence voltage. In both cases lower voltage at fixed charge means greater capacitance.",
           "write": "Fixed Q: larger A lowers Q/A, field and V; C rises"
         }
-      ]
+      ],
+      "concept": "capacitor_charge"
     },
     {
       "title": "Dielectric and connected-supply cases",
@@ -63,7 +66,8 @@
           "say": "Compare this total charge with the defining equation for one equivalent capacitor at that same voltage. Dividing by V gives the sum rule. A parallel equivalent capacitance therefore exceeds each positive individual capacitance.",
           "write": "Parallel: C_eq = C₁ + C₂"
         }
-      ]
+      ],
+      "concept": "capacitors_in_parallel"
     },
     {
       "title": "Why series uses reciprocals",
@@ -76,7 +80,8 @@
           "say": "The supply voltage is the sum of the individual voltages. Substituting Q over C for each voltage and dividing by Q gives the reciprocal rule. The smaller capacitor carries the larger voltage for that common charge.",
           "write": "1/C_eq = 1/C₁ + 1/C₂; V_total = V₁ + V₂"
         }
-      ]
+      ],
+      "concept": "capacitors_in_series"
     },
     {
       "title": "Define charging and discharge paths",
@@ -89,7 +94,8 @@
           "say": "For discharge, first isolate the supply and then connect a resistor across the capacitor’s terminals. That resistor makes a complete discharge path. Capacitor charge and voltage decrease while energy transfers to the resistor as heat. An isolated supply does not imply fixed capacitor charge.",
           "write": "Supply isolated; resistor across capacitor; Q and V decrease"
         }
-      ]
+      ],
+      "concept": "capacitor_discharge_energy"
     },
     {
       "title": "Check units, energy and assumptions",
