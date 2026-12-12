@@ -45,6 +45,9 @@ def main():
                         check('/sign-in','signin')
                         ctx.add_cookies([{'name':'session','value':cookie,'url':base}])
                         for route,name in [('/','subjects'),('/subject/chemistry','syllabus'),('/upload','upload'),('/analytics','progress'),('/account','account'),('/styleguide','styleguide'),('/quiz','quiz'),('/exam/physics/pressure','exam'),('/lesson/mathematics/volume_area','lesson'),('/privacy','privacy'),('/terms','terms')]:check(route,name)
+                        # The ready-state fixture does not write a database entry.
+                        page.route('**/api/lesson/mathematics/volume_area/data',
+                                   lambda route: route.fulfill(json={'lesson':fixture_script()}))
                         with patch.object(web,'lesson_state',return_value=('pending',None,None)):
                             page.goto(base+'/lesson/mathematics/volume_area')
                             assert page.locator('#lesson-loader .loader-atom').is_visible()
@@ -78,13 +81,18 @@ def main():
                             assert before[:4]!=sample()[:4]
                             page.emulate_media(reduced_motion="no-preference")
                             print("Motion verified",width,flush=True)
-                        # A ready lesson must show real movement even on direct navigation.
-                        page.goto(base+'/lesson/mathematics/volume_area')
-                        before=sample()
-                        page.wait_for_timeout(340)
-                        assert before[:4]!=sample()[:4]
-                        page.locator('#milestones i').first.wait_for()
+                            # Keep animating beyond the former opening timer.
+                            page.wait_for_timeout(1200)
+                            assert page.locator('#lesson-loader').is_visible()
+                            assert before[:4]!=sample()[:4]
+                        # Let the pending request complete without navigating away.
+                        page.locator('#studio:not(.preparing)').wait_for(timeout=8000)
+                        assert page.evaluate("inkProgress>0 && !!shown && !byId('notice').textContent")
                         assert not page.locator('#lesson-loader').is_visible()
+                        # Cached lessons use exactly the same first-ink handoff.
+                        page.goto(base+'/lesson/mathematics/volume_area')
+                        page.locator('#studio:not(.preparing)').wait_for()
+                        assert page.evaluate("inkProgress>0 && !!shown && !byId('notice').textContent")
                         page.emulate_media(reduced_motion='reduce')
                         page.evaluate("document.querySelector('#drawer').showModal()")
                         page.locator('#lesson-motion').click()

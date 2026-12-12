@@ -41,9 +41,8 @@
 (() => {
   const template = document.getElementById("lesson-transition");
   if (!template) return;
-  let pending, timeout;
+  let pending;
   function clear() {
-    clearTimeout(timeout);
     pending?.remove();
     pending = null;
   }
@@ -56,7 +55,6 @@
     if (pending) return event.preventDefault();
     pending = template.content.firstElementChild.cloneNode(true);
     document.body.append(pending);
-    timeout = setTimeout(clear, 30000);
   });
   window.addEventListener("pageshow", clear);
   window.addEventListener("pagehide", clear);

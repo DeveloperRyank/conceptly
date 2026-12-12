@@ -34,7 +34,6 @@ body.page-lesson {
     max(18px, env(safe-area-inset-bottom));
   overflow: hidden;
   color: #f6f3ee;
-  animation: wake 0.55s ease-out;
 }
 #studio header,
 .drawer-head,
@@ -357,12 +356,6 @@ body.page-lesson {
   min-width: 0;
   flex: 1;
 }
-@keyframes wake {
-  from {
-    opacity: 0;
-    translate: 0 5px;
-  }
-}
 @keyframes spin {
   to {
     transform: rotate(360deg) scale(var(--level, 1));
@@ -499,12 +492,14 @@ body.page-lesson {
 }
 
 #studio.preparing > :not(#lesson-loader) {
-  display: none;
+  visibility: hidden;
+  pointer-events: none;
 }
-#studio.preparing {
-  display: grid;
-  grid-template-rows: 1fr;
-  place-items: center;
+#studio.preparing > #lesson-loader {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  z-index: 1;
 }
 #studio #freeze:not(.paused) .play-icon,
 #studio #freeze.paused .pause-icon {

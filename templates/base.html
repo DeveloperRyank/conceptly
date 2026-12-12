@@ -18,8 +18,8 @@
   <link rel="stylesheet" href="/static/css/motion-tokens.css">
   <link rel="stylesheet" href="/static/css/motion.css">
   <link rel="stylesheet" href="/static/css/motion-app.css">
-  <script src="/static/js/motion.js?v=motion4"></script>
-  {% if student %}<link rel="stylesheet" href="/static/css/lesson-loader.css?v=motion4">{% endif %}
+  <script src="/static/js/motion.js?v=motion5"></script>
+  {% if student %}<link rel="stylesheet" href="/static/css/lesson-loader.css?v=motion5">{% endif %}
 </head>
 <body class="page-{{ request.endpoint or 'unknown' }} {{ 'signed-in' if student else 'public-page' }}">
   {% from "icons.html" import icon %}
@@ -85,7 +85,7 @@
   {% if student and request.endpoint != 'lesson' %}
   <template id="lesson-transition">{% include "_lesson_loader.html" %}</template>
   {% endif %}
-  <script src="/static/js/interface.js?v=motion4"></script>
+  <script src="/static/js/interface.js?v=motion5"></script>
   <script src="/static/js/motion-app.js"></script>
   {% block scripts %}{% endblock %}
 </body>

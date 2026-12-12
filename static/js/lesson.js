@@ -184,6 +184,10 @@ let drawBoard,
 function renderInk(p) {
   inkProgress = Math.max(inkProgress, Math.min(1, p));
   drawBoard?.(inkProgress);
+  // The hidden board has its final layout. Reveal it in the same paint as
+  // the first ink, including when speech is buffering or motion is reduced.
+  if (shown && inkProgress > 0 && byId("studio").classList.contains("preparing"))
+    byId("studio").classList.remove("preparing");
   if (inkProgress === 1) drawBoard = null;
 }
 function followVoice(beat, ms) {
@@ -208,7 +212,7 @@ function followVoice(beat, ms) {
     );
     if (drawBoard) inkFrame = requestAnimationFrame(frame);
   }
-  frame();
+  inkFrame = requestAnimationFrame(frame);
 }
 
 function paint(b) {
@@ -756,19 +760,10 @@ motionChoice.onclick = () => ConceptMotion.setLessonMotion(ConceptMotion.lessonS
 window.addEventListener("lessonmotionchange", updateMotionChoice);
 updateMotionChoice();
 
-// A cached response can arrive before the browser has painted even one frame.
-// Count from a visible paint, not navigation start. Slow generation needs no extra wait.
-function showOpening() {
-  if (ConceptMotion.lessonStill()) return Promise.resolve();
-  return new Promise(resolve => {
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 1050)));
-  });
-}
 function load(data) {
   course = prepareCourse(data, SUBJECT, TOPIC);
   if (!course.length) throw Error("This lesson has no playable steps.");
   cacheWrite(keyLesson, data);
-  byId("studio").classList.remove("preparing");
   recordActivity(false);
   playPart();
 }
@@ -808,7 +803,6 @@ function failed(message) {
 async function boot() {
   try {
     if (INITIAL_STATUS === "ready") {
-      await showOpening();
       return load(JSON.parse(byId("lesson-data").textContent));
     }
     if (INITIAL_STATUS === "error") return failed(INITIAL_ERROR);
