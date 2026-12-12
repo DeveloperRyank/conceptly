@@ -76,3 +76,10 @@ def fingerprint(subject, topic):
     while its notes are the ones the student is being taught."""
     text = topic_notes(subject, topic)
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12] if text else "-"
+
+
+def review_notes(subject, topic):
+    """Use a corrected reading where the source transcription splits equations."""
+    if (subject, topic) == ("physics", "fluid_flow"):
+        return (DATA_DIR / "teaching" / "fluid_flow_review.md").read_text(encoding="utf-8")
+    return topic_notes(subject, topic)

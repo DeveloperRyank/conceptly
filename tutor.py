@@ -968,12 +968,9 @@ SPEECH_CHARS_PER_SEC = 14.5 * llm.NARRATION_SPEED
 # what the hand just wrote.
 SAY_LIMIT = 260
 
-# A lesson is written while the student watches a loading board, so the whole job — both
-# attempts, and every retry the provider makes inside them — has one wall-clock ceiling.
-# Measured on the free tiers this runs on, a good script arrives in about 50 seconds; past
-# two and a half minutes the queue is the problem, not the lesson, and the caller still has
-# the last lesson cached to open instead.
-LESSON_BUDGET = 240.0
+# All sections and retries share a deadline. The player can start a notes
+# review while the request finishes and saves the personalized lesson.
+LESSON_BUDGET = 90.0
 # Anything that looks like this in a reply is the model reaching for the canvas, which
 # it does not own. The engine measures every one of these off real glyphs.
 _GEO_KEYS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "size", "width",

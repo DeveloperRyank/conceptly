@@ -58,7 +58,9 @@ function post(path, data) {
     signal: AbortSignal.timeout(11000),
   });
 }
+let reviewing = false;
 function recordActivity(done) {
+  if (reviewing) return;
   post("activity", { completed: done })
     .then((r) => {
       if (!r.ok) throw Error();
@@ -751,7 +753,7 @@ document.querySelectorAll("#studio .orb-key").forEach((key) =>
 function load(data) {
   course = prepareCourse(data, SUBJECT, TOPIC);
   if (!course.length) throw Error("This lesson has no playable steps.");
-  cacheWrite(keyLesson, data);
+  if (!reviewing) cacheWrite(keyLesson, data);
   recordActivity(false);
   playPart();
 }
@@ -767,8 +769,11 @@ function failed(message) {
   byId("studio").classList.remove("preparing");
   byId("heading").textContent = "Lesson unavailable";
   byId("notice").textContent = cleanInk(message);
+  byId("working").replaceChildren(retryButton("Redraw lesson"));
+}
+function retryButton(label) {
   const retry = document.createElement("button");
-  retry.textContent = "Redraw lesson";
+  retry.textContent = label;
   retry.onclick = async () => {
     retry.disabled = true;
     try {
@@ -786,25 +791,71 @@ function failed(message) {
       notify(e.message);
     }
   };
-  byId("working").replaceChildren(retry);
+  return retry;
 }
+// Use the supplied notes while the generation request finishes. Never save a
+// review as a generated lesson or mark the full lesson complete.
+function openReview(message, pending = false) {
+  if (cacheRead(keyLesson)?.steps?.length) return failed(message);
+  const steps = [];
+  let title = REVIEW_TITLE;
+  for (const line of REVIEW_NOTES.split(/\n+/)) {
+    const text = line.trim();
+    if (!text) continue;
+    if (text.startsWith("#")) {
+      title = text.replace(/^#+\s*/, "");
+      continue;
+    }
+    for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+      steps.push({ narration: sentence, title: "Review · " + title,
+        actions: [{ op: "write", text: sentence }] });
+    }
+  }
+  if (!steps.length && !PRACTICE.length) return failed(message);
+  reviewing = true;
+  load({title: REVIEW_TITLE, steps});
+  const actions = document.querySelector(".drawer-actions");
+  if (pending) {
+    const link = document.createElement("a");
+    link.href = location.href;
+    link.textContent = "Check full lesson";
+    actions.append(link);
+  } else {
+    actions.append(retryButton("Retry full lesson"));
+  }
+  notify(message + " Opening a topic review. Check the full lesson in the menu.");
+}
+
+async function requestLesson(expired) {
+  while (!expired()) {
+    const status = await readJSON(await fetch(endpoint + "/status", {cache:"no-store"}));
+    if (status.status === "ready") {
+      if (expired()) return;
+      return (await readJSON(await fetch(endpoint + "/data"))).lesson;
+    }
+    if (status.error) throw Error(status.error);
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+}
+
 async function boot() {
+  let deadline, expired = false;
   try {
-    if (INITIAL_STATUS === "ready") {
+    if (INITIAL_STATUS === "ready")
       return load(JSON.parse(byId("lesson-data").textContent));
-    }
-    if (INITIAL_STATUS === "error") return failed(INITIAL_ERROR);
+    if (INITIAL_STATUS === "error") return openReview(INITIAL_ERROR);
     mode("Thinking");
-    for (let i = 0; i < 90; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const status = await readJSON(await fetch(endpoint + "/status"));
-      if (status.status === "ready")
-        return load((await readJSON(await fetch(endpoint + "/data"))).lesson);
-      if (status.error) return failed(status.error);
-    }
-    failed("Preparation timed out. Please retry.");
+    const timeout = new Promise(resolve => {
+      deadline = setTimeout(() => { expired = true; resolve(null); }, 12000);
+    });
+    const data = await Promise.race([requestLesson(() => expired), timeout]);
+    if (data) return load(data);
+    openReview("The full lesson is still preparing.", true);
   } catch (e) {
-    failed(e.message);
+    if (reviewing || course.length) return failed(e.message);
+    try { openReview(e.message); } catch (err) { failed(err.message); }
+  } finally {
+    clearTimeout(deadline);
   }
 }
 document.addEventListener("DOMContentLoaded", boot);

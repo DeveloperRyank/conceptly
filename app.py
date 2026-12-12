@@ -981,6 +981,7 @@ def lesson(subject, topic):
         # A lesson that could not be redrawn is still the best board this topic has:
         # the page plays the stored one and says why it is not the newest.
         lesson=cached if status == "ready" else None,
+        review_notes=notes.review_notes(subject, topic) if status != "ready" else "",
         status=status,
         error=error,
         practice_steps=[dict(question=row["question"], answer=row["reference_answer"])

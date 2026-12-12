@@ -6,7 +6,7 @@
 {% endmacro %}
 {% block content %}
 <link rel="stylesheet" href="/static/vendor/katex.min.css">
-<link rel="stylesheet" href="/static/css/studio.css?v=motion6">
+<link rel="stylesheet" href="/static/css/studio.css?v=motion7">
 <section id="studio" class="preparing">
 {% include "_lesson_loader.html" %}
 <header><a class="wordmark" href="{{ url_for('subject',subject=subject) }}">Conceptly</a><h1>{{ name }}</h1>
@@ -41,6 +41,8 @@
 <script id="lesson-data" type="application/json">{{ lesson | tojson }}</script>
 <script nonce="{{ csp_nonce() }}">
   const LESSON_REVISION = {{ lesson_revision | tojson }};
+  const REVIEW_NOTES = {{ review_notes | default("") | tojson }};
+  const REVIEW_TITLE = {{ name | tojson }};
   const PRACTICE = {{ practice_steps | default([]) | tojson }};
   const WHISPER = {{ whisper_enabled | default(false) | tojson }};
   const SUBJECT = {{ subject | tojson }};
@@ -58,6 +60,6 @@
 <script src="/static/vendor/mhchem.min.js"></script>
 {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
 {% for file in ['diagrams','whiteboard','voice','scenes','labs','course','conversation','lesson'] %}
-<script src="/static/js/{{ file }}.js?v=motion6"></script>
+<script src="/static/js/{{ file }}.js?v=motion7"></script>
 {% endfor %}
 {% endblock %}

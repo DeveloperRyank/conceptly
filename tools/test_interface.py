@@ -87,6 +87,16 @@ def main():
                         page.locator('#studio:not(.preparing)').wait_for(timeout=8000)
                         assert page.evaluate("inkProgress>0 && !!shown && !byId('notice').textContent")
                         assert not page.locator('#lesson-loader').is_visible()
+                        if width == 390:
+                            # A stuck provider must not block the board indefinitely.
+                            with patch.object(web,'lesson_state',return_value=('generating',None,None)):
+                                page.route('**/api/lesson/physics/fluid_flow/status',lambda route: None)
+                                page.goto(base+'/lesson/physics/fluid_flow')
+                                page.locator('#studio:not(.preparing)').wait_for(timeout=15000)
+                                assert page.evaluate("reviewing && inkProgress>0 && !cacheRead(keyLesson)")
+                                assert "Review" in page.locator("#heading").inner_text()
+                                assert page.evaluate('course.some(b => b.text.includes("0.10 m/s"))')
+                                print("Stalled request opened notes review",flush=True)
                         # Cached lessons use exactly the same first-ink handoff.
                         page.emulate_media(reduced_motion='reduce')
                         page.goto(base+'/lesson/mathematics/volume_area')
