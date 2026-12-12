@@ -188,7 +188,7 @@ function renderInk(p) {
 }
 function followVoice(beat, ms) {
   if (!drawBoard) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+  if (ConceptMotion.lessonStill())
     return renderInk(1);
   const id = epoch,
     start = performance.now();
@@ -318,7 +318,7 @@ function paint(b) {
       draw(Math.max(0, Math.min(1, (p / share) * lines.length - i))),
     );
   };
-  renderInk(matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0);
+  renderInk(ConceptMotion.lessonStill() ? 1 : 0);
 }
 function refitInk() {
   if (!shown) return;
@@ -729,7 +729,7 @@ document.addEventListener("pointerdown", () => {
 });
 document.querySelectorAll("#studio .orb-key").forEach((key) =>
   key.addEventListener("click", () => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (ConceptMotion.lessonStill()) return;
     key.animate(
       [
         { transform: "scale(.88)" },
@@ -747,6 +747,23 @@ document.querySelectorAll("#studio .orb-key").forEach((key) =>
         );
   }),
 );
+const motionChoice = byId("lesson-motion");
+function updateMotionChoice() {
+  motionChoice.textContent = ConceptMotion.lessonStill() ? "Play animations" : "Use reduced motion";
+  if (ConceptMotion.lessonStill()) renderInk(1);
+}
+motionChoice.onclick = () => ConceptMotion.setLessonMotion(ConceptMotion.lessonStill());
+window.addEventListener("lessonmotionchange", updateMotionChoice);
+updateMotionChoice();
+
+// A cached response can arrive before the browser has painted even one frame.
+// Count from a visible paint, not navigation start. Slow generation needs no extra wait.
+function showOpening() {
+  if (ConceptMotion.lessonStill()) return Promise.resolve();
+  return new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 1050)));
+  });
+}
 function load(data) {
   course = prepareCourse(data, SUBJECT, TOPIC);
   if (!course.length) throw Error("This lesson has no playable steps.");
@@ -790,8 +807,10 @@ function failed(message) {
 }
 async function boot() {
   try {
-    if (INITIAL_STATUS === "ready")
+    if (INITIAL_STATUS === "ready") {
+      await showOpening();
       return load(JSON.parse(byId("lesson-data").textContent));
+    }
     if (INITIAL_STATUS === "error") return failed(INITIAL_ERROR);
     mode("Thinking");
     for (let i = 0; i < 90; i++) {

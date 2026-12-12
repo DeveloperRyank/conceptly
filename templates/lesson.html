@@ -34,6 +34,7 @@
 <div class="drawer-head"><h2 id="drawer-title"></h2>{{ key('dismiss','x','Close drawer') }}</div>
 <div class="drawer-actions"><button id="expand">Fullscreen</button>
 {% if practicable %}<a href="{{ url_for('exam',subject=subject,topic=topic) }}">Practice</a>{% endif %}</div>
+<button type="button" id="lesson-motion">Play animations</button>
 <div id="entries"></div>
 <form id="query"><input maxlength="600" aria-label="Question" placeholder="Ask about this step"><button>Ask</button></form>
 </dialog>
@@ -58,6 +59,6 @@
 <script src="/static/vendor/mhchem.min.js"></script>
 {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
 {% for file in ['diagrams','whiteboard','voice','scenes','labs','course','conversation','lesson'] %}
-<script src="/static/js/{{ file }}.js"></script>
+<script src="/static/js/{{ file }}.js?v=motion4"></script>
 {% endfor %}
 {% endblock %}

@@ -71,8 +71,24 @@ def main():
                             after=sample()
                             assert all(a!=b for a,b in zip(before[:4],after[:4])), (before,after)
                             page.emulate_media(reduced_motion="reduce")
+                            page.locator('[data-enable-motion]').click()
+                            page.wait_for_timeout(150)
+                            before=sample()
+                            page.wait_for_timeout(250)
+                            assert before[:4]!=sample()[:4]
+                            page.emulate_media(reduced_motion="no-preference")
                             print("Motion verified",width,flush=True)
-                            if width==390: page.screenshot(path='/workspace/work/loader-390.png')
+                        # A ready lesson must show real movement even on direct navigation.
+                        page.goto(base+'/lesson/mathematics/volume_area')
+                        before=sample()
+                        page.wait_for_timeout(340)
+                        assert before[:4]!=sample()[:4]
+                        page.locator('#milestones i').first.wait_for()
+                        assert not page.locator('#lesson-loader').is_visible()
+                        page.emulate_media(reduced_motion='reduce')
+                        page.evaluate("document.querySelector('#drawer').showModal()")
+                        page.locator('#lesson-motion').click()
+                        assert page.evaluate("ConceptMotion.lessonStill()")
                         page.goto(base+'/')
                         avatar=page.locator('.profile-circle')
                         assert avatar.inner_text().strip()=='AT'
