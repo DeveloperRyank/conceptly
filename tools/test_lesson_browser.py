@@ -33,6 +33,9 @@ def main():
         sid=profile.create_account('Browser fixture','Form 3','browser@example.invalid','Fixture-only-password-83',birth_date='2005-01-01')
         cookie=web.app.session_interface.get_signing_serializer(web.app).dumps({'sid':sid,'_csrf':'browser-csrf'})
         def state(subject,topic,*a,**kw):
+            if topic=="refraction_of_light":
+                with patch.object(tutor,"_generate_lesson_draft",side_effect=RuntimeError("offline")):
+                    return ("ready",None,tutor.generate_lesson(subject,topic,[],"",notes=web.notes.topic_notes(subject,topic)))
             script=fixture_script()
             script['steps'][0]={'op':'caption','text':'Introduction'}
             return ('ready',None,tutor._illustrate_lesson(script,subject,topic))
@@ -47,8 +50,61 @@ def main():
                         context.add_cookies([{'name':'session','value':cookie,'url':base}]);context.add_init_script(MOCK_SPEECH)
                         page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                         before=profile.get_history(sid=sid)
+                        page.goto(base+'/lesson/physics/refraction_of_light')
+                        page.locator('#milestones i').first.wait_for()
+                        page.emulate_media(reduced_motion="no-preference")
+                        page.evaluate("jump(course.findIndex(b=>b.scene?.id==='refraction'))")
+                        page.locator('.media-pair select').first.wait_for()
+                        assert page.evaluate("course[index].saved.refracted.toFixed(1)==='25.4'")
+                        page.locator('.media-pair select').first.select_option('1.5')
+                        page.locator('.media-pair select').last.select_option('1')
+                        page.locator('.grip').press('ArrowUp')
+                        page.locator('.grip').press('ArrowUp')
+                        assert page.evaluate("course[index].saved.refracted===null")
+                        page.locator('.media-pair select').first.select_option('1')
+                        page.locator('.media-pair select').last.select_option('1.5')
+                        assert page.locator('#working .katex').count()
+                        path=page.locator('#orb path').first
+                        old=path.get_attribute('d')
+                        page.wait_for_timeout(220)
+                        assert path.get_attribute('d')!=old
+                        page.screenshot(path=f'/workspace/work/ray-{width}.png')
+                        page.emulate_media(reduced_motion="reduce")
                         page.set_default_timeout(6000)
-                        page.route('**/api/lesson/respond', lambda route: route.fulfill(json={'move':'elaborate','say':'Multiply the three perpendicular dimensions.'}))
+                        def answer(route):
+                            body=route.request.post_data_json
+                            if body["intent"]=="boundary":
+                                return route.fulfill(json={"move":"ask_open","say":"Which line do we measure from?","question_id":"issued"})
+                            if body.get("question_id")=="issued":
+                                return route.fulfill(json={"move":"continue","say":"Yes, the normal.","graded":True})
+                            return route.fulfill(json={"move":"elaborate","say":"Multiply the three perpendicular dimensions."})
+                        page.route('**/api/lesson/respond',answer)
+                        assert page.evaluate("""()=> {
+                          const mistakes=[];
+                          for(const b of course){
+                            for(const l of b.lines){
+                              const el=document.createElement("div");
+                              typeset(el,l.text);
+                              if(el.dataset.formulaFallback||el.innerText.includes('$'))mistakes.push(l.text);
+                            }
+                          }
+                          return mistakes.length===0 && course.filter(b=>b.challenge).length===2;
+                        }""")
+                        page.evaluate("jump(course.findIndex(b=>b.title==='The normal is our reference'))")
+                        page.evaluate("askTutor('', 'boundary')")
+                        page.locator("#answer").wait_for()
+                        page.locator("#answer").fill("The normal")
+                        page.locator("#submit-answer").click()
+                        page.get_by_text("Yes, the normal.",exact=True).wait_for()
+                        page.evaluate("window.__utterance.onend()")
+                        page.wait_for_timeout(180)
+                        assert page.evaluate("!waiting && byId('check').hidden")
+                        page.evaluate("jump(course.findIndex(b=>b.challenge))")
+                        page.evaluate("afterPart(course[index])")
+                        page.locator("#skip").click()
+                        assert page.evaluate("course[index-1].challenge && !waiting")
+                        page.evaluate("jump(course.findIndex(b=>b.title.startsWith('Worked example ·'))+4)")
+                        page.screenshot(path=f'/workspace/work/working-{width}.png')
                         for subject,topic in [('physics','reflection_at_curved_surfaces'),('chemistry','introduction_to_chemistry'),('computer','hardware'),('mathematics','volume_area')]:
                             page.goto(f'{base}/lesson/{subject}/{topic}')
                             page.locator('#milestones i').first.wait_for()
@@ -98,7 +154,7 @@ def main():
                                 val=grip.get_attribute('aria-valuenow')
                                 grip.press('ArrowUp')
                                 assert val!=grip.get_attribute('aria-valuenow')
-                        assert page.evaluate('''()=>{
+                        result=page.evaluate('''()=>{
                             const box=byId('working');
                             byId('illustration').replaceChildren(); const saved=box.innerHTML;
                             box.replaceChildren();
@@ -110,15 +166,18 @@ def main():
                             }
                             fitBoard();
                             const fits=box.scrollWidth<=box.clientWidth+1&&box.scrollHeight<=box.clientHeight+1;
+                            const report=[fits,box.scrollWidth,box.clientWidth,box.scrollHeight,box.clientHeight,...Array.from(box.children,l=>l.getBoundingClientRect().height)];
                             box.innerHTML=saved;
-                            return fits;
+                            return report;
                         }''')
+                        assert result[0],result
                         page.locator('#orb').click()
                         page.evaluate("""()=>{const result=[{transcript:'Why cubic units?'}];result.isFinal=true;window.__recognitions.at(-1).onresult({resultIndex:0,results:[result]})}""")
                         page.locator('#orb[data-mode="Speaking"]').wait_for()
                         assert 'Multiply the three' in page.evaluate('window.__utterance.text')
                         page.locator('#orb').click()
-                        page.locator('#transcript').click()
+                        assert not page.locator('#transcript').count()
+                        page.locator('#contents').click()
                         assert page.locator('#entries button').count()>10
                         page.locator('#dismiss').click()
                         assert profile.get_history(sid=sid)==before
@@ -155,7 +214,7 @@ def main():
                         page.goto(base+'/exam/mathematics/numbers');assert page.locator('.answer-canvas').count()==1
                         page.goto(base+'/exam/computer/hardware');assert page.locator('.exam-calculator,.answer-canvas').count()==0
                         assert not errors,errors
-                        print(f'PASS {width}px: hands-free voice, transcript, inline 3D, hardware diagram, calculator, drawing persistence/submission, theory unchanged')
+                        print(f'PASS {width}px: hands-free voice, outline, inline 3D, hardware diagram, calculator, drawing persistence/submission, theory unchanged')
                         context.close()
                     browser.close()
             finally:server.shutdown();profile.DB_PATH=old

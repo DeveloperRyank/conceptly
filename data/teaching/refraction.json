@@ -1,0 +1,258 @@
+{
+  "core": [
+    {
+      "title": "A pencil in water",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Why does a straight pencil look bent in water?",
+          "say": "Look at a pencil resting at an angle in a glass of water. The part under water seems to point in a different direction. Lift it out and it looks straight again. What changed along the way to your eye?"
+        },
+        {
+          "write": "Refraction · Light changes direction at a boundary.",
+          "say": "Light from the submerged tip crosses from water to air before it reaches your eye. When it meets the surface at an angle, the change in speed changes its direction. We call this bending refraction."
+        }
+      ]
+    },
+    {
+      "title": "The normal is our reference",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Normal ⟂ surface",
+          "say": "Imagine drawing a line at right angles to the surface exactly where the ray hits it. This imaginary line is the normal. Use it as the zero on your protractor."
+        },
+        {
+          "write": "i and r are measured from the normal.",
+          "say": "The incident angle is between the incoming ray and the normal. Measure the refracted angle from the same normal on the other side. A ray along that line can change speed without changing direction."
+        }
+      ]
+    },
+    {
+      "title": "Predict the bend",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Higher refractive index means lower speed.",
+          "say": "The index compares how fast light travels in a vacuum with how fast it travels in a material. Glass with index one point five slows light more than water with index about one point three three."
+        },
+        {
+          "write": "Air to glass · towards the normal",
+          "say": "At an oblique angle, entering the higher index material bends light towards the normal. Reverse the path. The ray now speeds up and bends away from the normal, retracing its original route."
+        }
+      ]
+    },
+    {
+      "title": "Snell’s law",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "$n_1\\sin i = n_2\\sin r$",
+          "say": "For a given colour of light, multiply each index by the sine of the angle in that material. The two products match. This gives us a way to predict the outgoing direction from a single measurement."
+        },
+        {
+          "write": "$\\sin r = (n_1/n_2)\\sin i$",
+          "say": "Divide by the second index first. If that index is larger, the ratio is below one. This makes the sine smaller and therefore gives a smaller angle between zero and ninety degrees."
+        }
+      ]
+    },
+    {
+      "title": "The second face of a block",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Parallel faces give parallel normals.",
+          "say": "Imagine a parallel-sided glass block in air. The ray bends towards the normal at the first face. Inside the block it travels straight. Its angle to the normal at the second face is unchanged because the normals are parallel."
+        },
+        {
+          "write": "Emergent ray parallel to incident ray",
+          "say": "At the second face light goes from glass back into air. This reverses the first bend. The ray leaves at the original angle but further to one side. That sideways shift is lateral displacement."
+        }
+      ]
+    },
+    {
+      "title": "When light stays inside",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Critical angle · r = 90°",
+          "say": "Imagine increasing the angle inside glass as light heads into air. The outgoing angle increases until the ray runs along the boundary. The angle inside the glass at that instant is the critical angle."
+        },
+        {
+          "write": "Total internal reflection requires i > c and n₁ > n₂.",
+          "say": "Beyond that point there is no outgoing ray into air. Light reflects inside the glass. Both conditions matter. No amount of tilting an incoming ray from air into ordinary glass produces total internal reflection."
+        }
+      ]
+    },
+    {
+      "title": "Why the bottom looks closer",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Light bends away from the normal on leaving water.",
+          "say": "Return to the pencil. Your eye interprets the rays arriving from the submerged tip as if they had travelled straight. Trace them back in straight lines and they meet above the real tip."
+        },
+        {
+          "write": "Near normal viewing · apparent depth ≈ real depth / n",
+          "say": "For a near-vertical view from air, divide the real depth by the index of the water. Since the index exceeds one, the apparent depth is smaller. The approximation becomes less reliable when you look from the side."
+        }
+      ]
+    },
+    {
+      "title": "What the pencil tells us",
+      "concept": "snells_law",
+      "beats": [
+        {
+          "write": "Draw the normal. Compare indices. Predict the direction.",
+          "say": "The pencil has not changed shape. Its apparent bend comes from light crossing the water surface. When facing a new diagram, mark the normal and predict the bend before reaching for a calculator."
+        },
+        {
+          "write": "Use Snell’s law, then check the direction.",
+          "say": "Check which medium the light starts in. A higher final index means a smaller angle. With a lower final index check the critical angle too. Now apply those decisions to two questions."
+        }
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "title": "Light speed in glass",
+      "question": "Light travels at 300 million metres per second in vacuum. Find its speed in glass of index 1.50.",
+      "method": {
+        "write": "$n=c/v$",
+        "say": "The index tells us how many times faster light travels in vacuum than in this glass. We need the speed in the denominator."
+      },
+      "steps": [
+        {
+          "write": "$c=3.00 × 10^8$ m/s",
+          "say": "Write the vacuum speed in standard form so we can keep track of the eight powers of ten."
+        },
+        {
+          "write": "$nv=c$",
+          "say": "Multiply both sides by the speed in glass. This clears the fraction without changing the equality."
+        },
+        {
+          "write": "$v=c/n$",
+          "say": "Divide by the index to leave the speed on its own. The index has no units."
+        },
+        {
+          "write": "$v=(3.00 × 10^8)/1.50$",
+          "say": "Three divided by one point five is two. Keep the power of ten unchanged."
+        }
+      ],
+      "answer": {
+        "write": "$v=2.00 × 10^8$ m/s",
+        "say": "The speed in the glass is two hundred million metres per second."
+      },
+      "check": {
+        "write": "$1.50 × 2.00 × 10^8 = 3.00 × 10^8$",
+        "say": "Multiply that speed by the index. Recovering the vacuum speed confirms we divided the right way round."
+      },
+      "concept": "snells_law"
+    },
+    {
+      "title": "The critical angle",
+      "question": "Find the critical angle for light travelling from glass of index 1.50 to air of index 1.00.",
+      "method": {
+        "write": "$n_1\\sin c=n_2\\sin 90°$",
+        "say": "At the limiting angle the outgoing ray just skims the boundary. That makes its angle to the normal ninety degrees."
+      },
+      "steps": [
+        {
+          "write": "$n_1=1.50$ and $n_2=1.00$",
+          "say": "Put glass first because that is where the light starts. The direction matters for this calculation."
+        },
+        {
+          "write": "$1.50\\sin c=1.00$",
+          "say": "The sine of ninety degrees is one, so only the air index remains on the right."
+        },
+        {
+          "write": "$\\sin c=1.00/1.50$",
+          "say": "Divide by the glass index. We have two thirds, which is a sine rather than an angle."
+        },
+        {
+          "write": "$c=\\sin^{-1}(2/3)$",
+          "say": "Take the inverse sine with the calculator set to degrees. Keep the fraction exact until the final step."
+        }
+      ],
+      "answer": {
+        "write": "$c≈41.8°$",
+        "say": "The critical angle inside this glass is about forty one point eight degrees."
+      },
+      "check": {
+        "write": "$1.50\\sin 42°≈1.004$",
+        "say": "Test forty two degrees. The required sine in air would exceed one, so total internal reflection just beyond our result makes sense."
+      },
+      "concept": "snells_law"
+    },
+    {
+      "title": "Find the second angle",
+      "question": "Light in air meets water at 30° to the normal. Take the water index as 4/3 and the air index as 1. Find the refracted angle.",
+      "method": {
+        "write": "$n_1\\sin i=n_2\\sin r$",
+        "say": "We know the angle on the air side and want the direction in water. Start with the two products in Snell’s law."
+      },
+      "steps": [
+        {
+          "write": "$i=30°$",
+          "say": "The problem already measures from the normal. Subtracting this from ninety would give the wrong reference angle."
+        },
+        {
+          "write": "$1 × \\sin 30°=(4/3)\\sin r$",
+          "say": "Place the water index beside the unknown angle, then evaluate the known sine as one half."
+        },
+        {
+          "write": "$\\sin r=(1/2) × (3/4)$",
+          "say": "Divide by four thirds by multiplying by its reciprocal. This should make the sine smaller."
+        },
+        {
+          "write": "$\\sin r=0.375$",
+          "say": "Three eighths is zero point three seven five. Take inverse sine to find the angle."
+        }
+      ],
+      "answer": {
+        "write": "$r≈22.0°$",
+        "say": "The ray travels at about twenty two degrees to the normal in water."
+      },
+      "check": {
+        "write": "$22.0° < 30°$",
+        "say": "The ray has bent towards the normal. This agrees with the increase in index from air to water."
+      },
+      "concept": "snells_law"
+    },
+    {
+      "title": "From water into glass",
+      "question": "A ray in water enters glass at 45° to the normal. The indices are 4/3 and 3/2 respectively. Calculate the angle in glass.",
+      "method": {
+        "write": "$\\sin r=(n_1/n_2)\\sin i$",
+        "say": "Here neither material is air. Keep both indices in the relationship and isolate the sine of the angle in glass."
+      },
+      "steps": [
+        {
+          "write": "$n_1/n_2=(4/3)/(3/2)$",
+          "say": "Water comes first because the ray begins in water. The second index belongs to the glass."
+        },
+        {
+          "write": "$n_1/n_2=8/9$",
+          "say": "Multiply four thirds by two thirds. This ratio is slightly below one, so expect a small bend towards the normal."
+        },
+        {
+          "write": "$\\sin r=(8/9)\\sin 45°$",
+          "say": "Multiply by the sine of forty five degrees. Keep the full calculator value for the next step."
+        },
+        {
+          "write": "$\\sin r≈0.62854$",
+          "say": "This value lies between zero and one. Inverse sine in degree mode now gives the refracted angle."
+        }
+      ],
+      "answer": {
+        "write": "$r≈38.9°$",
+        "say": "The ray travels at approximately thirty eight point nine degrees in the glass."
+      },
+      "check": {
+        "write": "$(3/2)\\sin 38.9°≈0.942$",
+        "say": "Substituting back gives about zero point nine four two on the glass side. The water index times the sine of forty five degrees gives the same value to three significant figures."
+      },
+      "concept": "snells_law"
+    }
+  ]
+}

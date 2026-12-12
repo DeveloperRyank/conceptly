@@ -49,7 +49,7 @@ function browserListen(id) {
   if (!API) {
     endMic();
     notify(
-      "Voice recognition is unavailable. Type a question in the transcript.",
+      "Voice recognition is unavailable. Type a question in the lesson outline.",
     );
     return;
   }
@@ -72,7 +72,7 @@ function browserListen(id) {
     if (id === turn && !["aborted", "no-speech"].includes(e.error)) {
       endMic();
       notify(
-        "Voice recognition stopped. Check microphone access or type in the transcript.",
+        "Voice recognition stopped. Check microphone access or type in the lesson outline.",
       );
     }
   };
@@ -146,11 +146,12 @@ orb.onclick = async () => {
     if (id === turn) {
       endMic();
       notify(
-        "Allow microphone access or type your question in the transcript.",
+        "Allow microphone access or type your question in the lesson outline.",
       );
     }
   }
 };
+let lastContour = 0;
 let loud = 0,
   quiet = 0;
 function monitor() {
@@ -181,8 +182,42 @@ function monitor() {
       ? amplitude(outputMeter) ||
         0.035 * (1 + Math.sin(performance.now() / 110))
       : 0);
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-    orb.style.setProperty("--level", 1 + Math.min(0.22, power * 2));
+  if (
+    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    performance.now() - lastContour >= 30 &&
+    !document.hidden
+  ) {
+    lastContour = performance.now();
+    const t = performance.now() / 1000;
+    const active = orb.dataset.mode;
+    const pausedOrb = active === "Paused";
+    const energy = pausedOrb ? 0 : Math.min(1, power * 7);
+    const motion = active === "Thinking" ? 3 : active === "Listening" ? 1.6 : 1;
+    orb.style.setProperty(
+      "--level",
+      pausedOrb ? 0.88 : 1 + 0.04 * Math.sin(t * 2) + 0.12 * energy,
+    );
+    orb.querySelectorAll("path").forEach((path, i) => {
+      const points = [];
+      for (let j = 0; j < 80; j++) {
+        const a = (j * Math.PI) / 40;
+        const r =
+          33 +
+          i * 3 +
+          (pausedOrb
+            ? 0
+            : (1.3 + 4 * energy + motion) *
+                Math.sin(a * (3 + i) + i + t * motion) +
+              1.5 * Math.cos(a * 2 - t * 1.6));
+        points.push(
+          (50 + r * Math.cos(a)).toFixed(2) +
+            "," +
+            (50 + r * Math.sin(a)).toFixed(2),
+        );
+      }
+      path.setAttribute("d", "M" + points.join("L") + "Z");
+    });
+  }
   requestAnimationFrame(monitor);
 }
 monitor();

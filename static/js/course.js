@@ -44,6 +44,8 @@ function simulationFor(beat, subject, topic) {
     return;
   const fig = beat.figure || {},
     words = beat.text + " " + beat.title;
+  if (fig.scene && scenes.get(fig.scene)?.subject === subject)
+    return scenes.get(fig.scene);
   if (
     /convex mirror|concave lens|diverging|virtual image/i.test(
       words + " " + fig.variant,
@@ -59,8 +61,7 @@ function simulationFor(beat, subject, topic) {
     rule = ["titration", "titration", /titrat|burette/i];
   if (subject === "biology" && /animal cell/i.test(words))
     rule = ["cell", "biology", /animal cell/i];
-  if (fig.scene && scenes.get(fig.scene)?.subject === subject)
-    return scenes.get(fig.scene);
+
   if (!rule || !rule[2].test(words) || (fig.name && fig.name !== rule[0]))
     return;
   if (
@@ -229,6 +230,39 @@ function prepareCourse(data, subject, topic) {
       }
     }
   }
+  // Introduce the subject in context before listing goals.
+  if (
+    /objectives|goals/i.test(sheets[0]?.title) &&
+    sheets[1]?.beats.length &&
+    !sheets[1].section
+  ) {
+    const first = sheets[1];
+    if (first.beats.length > 1 && !first.beats[0].figure) {
+      sheets.unshift({
+        title: cleanInk(data.title) || first.title,
+        section: "intro",
+        beats: [first.beats.shift()],
+      });
+    } else if (!first.beats[0].figure) sheets.unshift(...sheets.splice(1, 1));
+  }
+  if (topic === "refraction_of_light") {
+    const goals = sheets.find((s) =>
+      /^(lesson|learning) objectives/i.test(s.title),
+    );
+    if (goals)
+      goals.beats = [
+        {
+          text: "First we’ll predict which way light bends. Then we’ll calculate an angle and see when light reflects back into glass.",
+          lines: [
+            "Measure angles from the normal",
+            "Use Snell’s law to find the refracted angle",
+            "Predict total internal reflection",
+          ].map((text) => ({ text })),
+          actions: [],
+        },
+      ];
+  }
+  laboratorySteps(sheets, subject, topic);
   const course = [],
     seen = new Set();
   for (const sheet of sheets) {
@@ -236,6 +270,8 @@ function prepareCourse(data, subject, topic) {
     for (let b of sheet.beats) {
       b.title = sheet.title;
       const scene = course.length ? simulationFor(b, subject, topic) : null;
+      if (scene && seen.has(scene.id) && b.figure?.scene && !b.figure.name)
+        continue;
       if (scene && !seen.has(scene.id)) {
         b.scene = scene;
         seen.add(scene.id);
@@ -274,6 +310,14 @@ function prepareCourse(data, subject, topic) {
         if (lines.length) b = { ...b, text: "" };
       } while (lines.length);
     }
+  }
+  for (const [i, b] of course.entries()) {
+    if (
+      b.title.startsWith("Test question") &&
+      b.section !== "continuation" &&
+      course[i - 1]?.sheet !== b.sheet
+    )
+      b.challenge = true;
   }
   return course;
 }
@@ -320,7 +364,12 @@ function formulaSource(raw, chemistry) {
 }
 
 function typeset(el, value, subject = SUBJECT) {
-  const text = cleanInk(value);
+  const text = cleanInk(value)
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(
+      /\\\\(?=(?:frac|sqrt|sin|cos|tan|theta|pi|ce|text|times|cdot)\b)/g,
+      "\\",
+    );
   el.replaceChildren();
   function math(raw, chemical = false) {
     const span = document.createElement("span");
@@ -333,7 +382,9 @@ function typeset(el, value, subject = SUBJECT) {
       });
       el.append(span);
     } catch {
-      el.append(raw);
+      // Keep readable content even for a malformed command from the generator.
+      el.append(spokenMath(raw));
+      el.dataset.formulaFallback = "true";
     }
   }
   function plain(source) {
@@ -356,6 +407,19 @@ function typeset(el, value, subject = SUBJECT) {
     }
     if (!["physics", "mathematics"].includes(subject)) {
       el.append(source);
+      return;
+    }
+    // Keep trigonometric functions and grouped numerators intact.
+    if (
+      /^[a-zA-Z0-9₀-₉⁰-⁹ .+×÷=≤≥≈π°−/^()√-]+$/u.test(source) &&
+      /[=≈]/.test(source) &&
+      !/([A-Za-z]{3,})/.test(source.replace(/sin|cos|tan|log|sqrt/gi, ""))
+    ) {
+      math(
+        source
+          .replace(/\b(sin|cos|tan|log)\b/g, "\\$1 ")
+          .replaceAll("≈", "\\approx "),
+      );
       return;
     }
     // Preserve prose and typeset the mathematical runs embedded in it.
@@ -415,4 +479,37 @@ function illustration(host, b, report) {
       item.chars = item.chars.filter((c) => c.ch === " " || cleanInk(c.ch));
   }
   return (progress) => wb.render(progress * wb.plan.total);
+}
+
+// Spoken forms are kept separate from the expression rendered on the board.
+function spokenMath(source) {
+  return cleanInk(source)
+    .replace(/\\(?:left|right|displaystyle)\b/g, "")
+    .replace(
+      /\\(?:d?frac|tfrac)\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g,
+      " $1 divided by $2 ",
+    )
+    .replace(/\\sqrt\{([^{}]+)\}/g, " the square root of $1 ")
+    .replace(/(?:\\sin|sin)\^\{?-1\}?/g, "inverse sine ")
+    .replace(/\\(?:ce|text|mathrm|operatorname)\{/g, " ")
+    .replace(/\\(?:times|cdot)|×/g, " times ")
+    .replace(/\\div|÷/g, " divided by ")
+    .replace(/\\approx|≈/g, " approximately ")
+    .replace(/\\pi\b|π/g, " pi ")
+    .replace(/\\theta|θ/g, " theta ")
+    .replace(/\\sin\b/g, " sine ")
+    .replace(/\\cos\b/g, " cosine ")
+    .replace(/\\tan\b/g, " tangent ")
+    .replace(/\\(?:to|rightarrow)|→/g, " yields ")
+    .replace(/\^\{?2\}?(?!\d)|²/g, " squared ")
+    .replace(/\^\{?3\}?(?!\d)|³/g, " cubed ")
+    .replace(/\^/g, " to the power ")
+    .replace(/[₀-₉]+/g, (s) => " " + s.normalize("NFKC") + " ")
+    .replace(/°/g, " degrees ")
+    .replace(/=/g, " equals ")
+    .replace(/(?<=\d)\s*\/\s*(?=\d)/g, " divided by ")
+    .replace(/\\[()[\]]|[{}$\\_]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,.?!])/g, "$1")
+    .trim();
 }

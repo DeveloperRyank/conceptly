@@ -23,7 +23,6 @@ let course = [],
   noticeTimer;
 const log = [],
   recent = [],
-  detours = [],
   boundaries = new Set();
 function notify(text) {
   clearTimeout(noticeTimer);
@@ -43,7 +42,7 @@ function interrupt() {
   halt();
   mode("Listening");
   timer = setTimeout(() => {
-    if (!paused) playPart();
+    if (!paused && !waiting) playPart();
   }, 15000);
 }
 function post(path, data) {
@@ -109,6 +108,7 @@ function revealLine(el) {
   const total = widths.reduce((a, b) => a + b, 0);
   return (p) => {
     if (p >= 1 || !rows.length) {
+      el.removeAttribute("data-writing");
       el.style.clipPath = "";
       return;
     }
@@ -120,6 +120,11 @@ function revealLine(el) {
     const bottom =
       i + 1 === rows.length ? rect.height : rows[i].bottom - rect.top;
     const x = Math.round(remaining);
+    if (p > 0) {
+      el.dataset.writing = "";
+      el.style.setProperty("--pen-x", Math.max(0, x - 3) + "px");
+      el.style.setProperty("--pen-y", Math.max(0, bottom - 6) + "px");
+    }
     el.style.clipPath =
       "polygon(0 0,100% 0,100% " +
       y +
@@ -144,7 +149,7 @@ function sceneInk(host) {
   );
   const lengths = paths.map((p) => p.getTotalLength());
   const total = lengths.reduce((a, b) => a + b, 0);
-  const labels = host.querySelectorAll("text,canvas,small");
+  const labels = host.querySelectorAll("text,canvas,small,rect");
   return (p) => {
     let distance = total * p;
     paths.forEach((path, i) => {
@@ -249,14 +254,35 @@ function paint(b) {
   }
   fitBoard();
   if (b.scene) diagram = sceneInk(byId("illustration"));
+  if (b.scene && !b.lines.length) {
+    const clue = document.createElement("span");
+    clue.className = "scene-instruction";
+    clue.textContent =
+      b.scene.axis === "toggle"
+        ? "Select the coral point to change the state."
+        : "Drag the coral point to explore, or use the arrow keys.";
+    working.append(clue);
+  }
   const fresh = Array.from(working.children).filter(
     (el, i) => !previous?.lines.includes(b.lines[i]),
   );
   const lines = fresh.map(revealLine);
+  // Keep short notes in time with the first spoken thought, then leave them readable.
+  const share =
+    b.scene || b.figure || b.actions.length
+      ? 1
+      : Math.min(
+          1,
+          Math.max(
+            0.28,
+            (fresh.map((el) => el.innerText).join(" ").length * 1.8) /
+              Math.max(1, b.text.length),
+          ),
+        );
   drawBoard = (p) => {
     diagram?.(p);
     lines.forEach((draw, i) =>
-      draw(Math.max(0, Math.min(1, p * lines.length - i))),
+      draw(Math.max(0, Math.min(1, (p / share) * lines.length - i))),
     );
   };
   renderInk(matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0);
@@ -333,17 +359,27 @@ function speakLine(text, after, beat = null) {
     },
     duration * 2 + 8000,
   );
-  Voice.setRate(slow ? 0.88 : 1.18);
-  Voice.speak(text, end);
+  Voice.setRate(slow ? 0.9 : 1.09);
+  Voice.speak(spokenMath(text), end);
   if (beat) followVoice(beat, duration);
 }
 function playPart() {
   halt();
   if (!course.length || paused) return;
+  if (waiting) {
+    check.hidden = false;
+    return;
+  }
   const b = course[index];
   paint(b);
   const next = b.chunks[chunk + 1] || course[index + 1]?.chunks[0];
-  if (next) Voice.preload(next);
+  if (next) Voice.preload(spokenMath(next));
+  const ahead =
+    b.chunks[chunk + 2] ||
+    (b.chunks[chunk + 1]
+      ? course[index + 1]?.chunks[0]
+      : course[index + 1]?.chunks[1] || course[index + 2]?.chunks[0]);
+  if (ahead) Voice.preload(spokenMath(ahead));
   speakLine(
     b.chunks[chunk] || b.title,
     () => {
@@ -352,42 +388,93 @@ function playPart() {
         playPart();
         return;
       }
-      if (
-        index < course.length - 1 &&
-        b.saved &&
-        Date.now() - b.lastInteraction < 3000
-      ) {
-        timer = setTimeout(() => {
-          if (!paused) jump(Math.min(index + 1, course.length - 1));
-        }, 3500);
-        return;
-      }
-      if (index === course.length - 1) {
-        if (!completed) recordActivity(true);
-        completed = true;
-        mode("Ready");
-        if (byId("drawer").querySelector("a"))
-          notify("Lesson complete. Open the outline for practice questions.");
-        return;
-      }
-      index++;
-      chunk = 0;
-      if (
-        micOn &&
-        b.sheet !== course[index].sheet &&
-        boundaries.size < 2 &&
-        !boundaries.has(b.sheet) &&
-        !b.section
-      ) {
-        boundaries.add(b.sheet);
-        askTutor("", "boundary", b);
-      } else playPart();
+      afterPart(b);
     },
     b,
   );
 }
+let waiting = null;
+const check = byId("check"),
+  answer = byId("answer"),
+  promptLine = byId("prompt");
+function dismissCheck() {
+  waiting = null;
+  check.hidden = true;
+  answer.value = "";
+  questionId = null;
+}
+function hold(b, question, kind) {
+  waiting = { b, kind };
+  promptLine.textContent = question;
+  answer.hidden = byId("submit-answer").hidden = kind === "explore";
+  byId("skip").textContent =
+    kind === "challenge"
+      ? "Show working"
+      : kind === "explore"
+        ? "Continue"
+        : "Skip";
+  check.hidden = false;
+  mode(micOn ? "Listening" : "Ready");
+  fitBoard();
+}
+function continueLesson() {
+  const last = waiting?.b;
+  dismissCheck();
+  if (last === course.at(-1)) {
+    halt();
+    if (!completed) recordActivity(true);
+    completed = true;
+    notify("Lesson complete.");
+  } else jump(index + 1);
+}
+byId("skip").onclick = continueLesson;
+check.onsubmit = (e) => {
+  e.preventDefault();
+  const value = answer.value.trim();
+  if (value && waiting && !check.hidden) askTutor(value, "speech", waiting.b);
+};
+function afterPart(b) {
+  if (b.challenge) {
+    hold(b, "Try the question before viewing the working.", "challenge");
+    return;
+  }
+  if (b.scene) {
+    hold(b, "", "explore");
+    return;
+  }
+  if (index === course.length - 1) {
+    if (!completed) recordActivity(true);
+    completed = true;
+    mode("Ready");
+    notify(
+      byId("drawer").querySelector("a")
+        ? "Lesson complete. Open the outline for practice questions."
+        : "Lesson complete.",
+    );
+    return;
+  }
+  if (
+    b.sheet !== course[index + 1].sheet &&
+    !b.section &&
+    !/objectives|goals|introduction/i.test(b.title) &&
+    !boundaries.has(b.sheet)
+  ) {
+    boundaries.add(b.sheet);
+    if (boundaries.size === 2 || boundaries.size === 5) {
+      askTutor("", "boundary", b);
+      return;
+    }
+  }
+  index++;
+  chunk = 0;
+  playPart();
+}
+
 function jump(i, c = 0) {
   if (!course[i]) return;
+  dismissCheck();
+  clearTimeout(noticeTimer);
+  byId("notice").textContent = "";
   drawer.close();
   index = i;
   chunk = c;
@@ -400,23 +487,35 @@ function jump(i, c = 0) {
 }
 async function askTutor(text, intent, b = course[index]) {
   if (!b) return;
-  if (/^(repeat|say that again|replay)[.!?]?$/i.test(text)) {
-    jump(index, chunk);
+  if (/^(repeat|say that again|replay)[.!?]?$/i.test(text))
+    return jump(index, chunk);
+  if (/^(?:continue|go on|resume)[.!?]?$/i.test(text)) {
+    if (waiting) continueLesson();
+    else if (paused) byId("freeze").click();
+    else playPart();
     return;
   }
+  if (/^(wait|pause|stop)[.!?]?$/i.test(text)) {
+    halt();
+    paused = true;
+    resumeAction = null;
+    pauseState();
+    return;
+  }
+  if (/^go back[.!?]?$/i.test(text)) return jump(Math.max(0, index - 1));
+  const pending = waiting;
+  const originalPrompt = promptLine.textContent;
+  const answering =
+    pending && pending.kind !== "explore" && intent === "speech";
   halt();
   const id = epoch;
   mode("Thinking");
-
+  check.hidden = true;
   if (text) {
     recent.push(text);
     if (recent.length > 3) recent.shift();
   }
   try {
-    if (intent === "boundary")
-      timer = setTimeout(() => {
-        if (id === epoch) playPart();
-      }, 2600);
     const response = await post("respond", {
       intent,
       question_id: questionId,
@@ -426,56 +525,77 @@ async function askTutor(text, intent, b = course[index]) {
       log,
       recent,
       speech: text,
+      challenge:
+        answering && pending.kind === "challenge" ? b.lines[0]?.text : null,
+      working: b.lines.map((l) => l.text),
     });
     const data = await readJSON(response);
     if (id !== epoch) return;
-    clearTimeout(timer);
     const reply = cleanInk(data.say);
     if (!response.ok || !reply)
       throw Error(data.error || "No explanation was returned.");
     questionId = data.question_id || null;
-    detours.push({ text, reply });
+    const asking = data.move === "ask_open" || intent === "boundary";
+    if (asking) hold(b, reply, "question");
+    else if (Voice.isBlocked() || !Voice.available() || answering)
+      notify(reply);
     const parts = sentenceParts(reply);
     function respond() {
-      if (parts.length) speakLine(parts.shift(), respond);
-      else timer = setTimeout(playPart, data.move === "ask_open" ? 4500 : 400);
+      if (parts.length) {
+        speakLine(parts.shift(), respond);
+        return;
+      }
+      if (asking) return;
+      if (answering && data.graded !== null && data.graded !== undefined) {
+        if (data.graded === false) {
+          hold(b, "Try again using the feedback, or continue.", pending.kind);
+          byId("skip").textContent =
+            pending.kind === "challenge" ? "Show working" : "Continue";
+        } else if (Voice.isBlocked() || !Voice.available()) {
+          hold(b, reply, "explore");
+        } else continueLesson();
+      } else if (pending) hold(b, originalPrompt, pending.kind);
+      else if (!paused) playPart();
+      else pauseState();
     }
     respond();
   } catch (e) {
-    if (id === epoch) {
-      if (intent !== "boundary") notify(e.message);
-      playPart();
+    if (id !== epoch) return;
+    if (intent === "boundary") {
+      hold(
+        b,
+        "How would you explain this step in your own words?",
+        "reflection",
+      );
+    } else {
+      notify(e.message);
+      if (pending) check.hidden = false;
+      else if (!paused) playPart();
     }
   }
 }
-function openDrawer(full) {
-  byId("drawer-title").textContent = full ? "Transcript" : "Lesson outline";
+function openDrawer() {
+  byId("drawer-title").textContent = "Lesson outline";
   const entries = byId("entries");
   entries.replaceChildren();
   course.forEach((b, i) => {
-    if (!full && i && b.sheet === course[i - 1].sheet) return;
+    if (i && b.sheet === course[i - 1].sheet) return;
     const btn = document.createElement("button");
-    btn.textContent = full ? b.chunks.join(" ") : b.title;
-    btn.setAttribute(
-      "aria-current",
-      String(full ? i === index : b.sheet === course[index].sheet),
-    );
+    btn.textContent = b.title;
+    btn.setAttribute("aria-current", String(b.sheet === course[index].sheet));
     btn.onclick = () => jump(i);
     entries.append(btn);
   });
-  if (full)
-    for (const item of detours) {
-      const p = document.createElement("p");
-      p.textContent = [item.text, item.reply].join(" ");
-      entries.append(p);
-    }
   drawer.showModal();
   entries
     .querySelector("[aria-current=true]")
     ?.scrollIntoView({ block: "center" });
 }
-byId("contents").onclick = () => openDrawer(false);
-byId("transcript").onclick = () => openDrawer(true);
+byId("contents").onclick = openDrawer;
+byId("ask-step").onclick = () => {
+  openDrawer();
+  byId("query").querySelector("input").focus();
+};
 byId("dismiss").onclick = () => drawer.close();
 byId("query").onsubmit = (e) => {
   e.preventDefault();
@@ -491,10 +611,11 @@ byId("simplify").onclick = () => askTutor("", "simplify");
 byId("slower").onclick = (e) => {
   slow = !slow;
   e.currentTarget.setAttribute("aria-pressed", String(slow));
-  Voice.setRate(slow ? 0.88 : 1.18);
+  Voice.setRate(slow ? 0.9 : 1.09);
 };
 byId("freeze").onclick = () => {
   if (!course.length) return;
+  if (waiting && !reading && !paused && !check.hidden) return;
   if (paused) {
     paused = false;
     const resume = resumeAction || playPart;
@@ -527,7 +648,11 @@ document.onfullscreenchange = () =>
     ? "Exit fullscreen"
     : "Fullscreen");
 document.addEventListener("keydown", (e) => {
-  if (!course.length || drawer.open || e.target.closest("button,input,a,.grip"))
+  if (
+    !course.length ||
+    drawer.open ||
+    e.target.closest("button,input,select,a,.grip")
+  )
     return;
   if (e.key === " ") {
     e.preventDefault();
@@ -538,8 +663,28 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("pointerdown", () => {
   audioReady();
-  if (Voice.isBlocked() && !paused && course.length) playPart();
+  if (Voice.isBlocked() && !paused && !waiting && course.length) playPart();
 });
+document.querySelectorAll("#studio .orb-key").forEach((key) =>
+  key.addEventListener("click", () => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    key.animate(
+      [
+        { transform: "scale(.88)" },
+        { transform: "scale(1.06)" },
+        { transform: "scale(1)" },
+      ],
+      { duration: 300 },
+    );
+    if (key.id === "back-part")
+      key
+        .querySelector("svg")
+        ?.animate(
+          [{ transform: "rotate(-300deg)" }, { transform: "rotate(0deg)" }],
+          { duration: 420 },
+        );
+  }),
+);
 function load(data) {
   course = prepareCourse(data, SUBJECT, TOPIC);
   if (!course.length) throw Error("This lesson has no playable steps.");

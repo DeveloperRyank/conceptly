@@ -35,15 +35,20 @@
 <article id="paper">
 <h2 id="heading"></h2>
 <div id="illustration"></div><div id="working"></div>
+<form id="check" hidden>
+<label for="answer" id="prompt"></label>
+<input id="answer" maxlength="600" autocomplete="off" placeholder="Say or type your answer" aria-label="Your answer">
+<button id="submit-answer">Check</button><button id="skip" type="button">Skip</button>
+</form>
 <div id="notice" role="status"></div>
 </article>
 
 <div id="dock">
 {{ key('back-part','restart','Replay this part') }}
 {{ key('simplify','text-align-left','Explain more simply') }}
-<button type="button" id="orb" aria-label="Toggle hands-free conversation" aria-pressed="false" title="Toggle hands-free conversation"><i></i><span id="mode">Ready</span></button>
+<button type="button" id="orb" aria-label="Toggle hands-free conversation" aria-pressed="false" title="Toggle hands-free conversation"><i></i><svg viewBox="0 0 100 100" aria-hidden="true"><path/><path/><path/></svg><span id="mode">Ready</span></button>
 {{ key('slower','gauge','Slower narration') }}
-{{ key('transcript','article','Transcript') }}
+<button type="button" class="orb-key" id="ask-step" aria-label="Ask a question" title="Ask a question"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 18l-3 3V7a4 4 0 014-4h10a4 4 0 014 4v7a4 4 0 01-4 4H6Z"/><path d="M7 9h10M7 13h6"/></svg></button>
 </div>
 <dialog id="drawer" class="drawer">
 <div class="drawer-head"><h2 id="drawer-title"></h2>{{ key('dismiss','x','Close drawer') }}</div>
@@ -71,7 +76,7 @@
 <script src="/static/vendor/katex.min.js"></script>
 <script src="/static/vendor/mhchem.min.js"></script>
 {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
-{% for file in ['diagrams','whiteboard','voice','scenes','course','conversation','lesson'] %}
+{% for file in ['diagrams','whiteboard','voice','scenes','labs','course','conversation','lesson'] %}
 <script src="/static/js/{{ file }}.js"></script>
 {% endfor %}
 {% endblock %}

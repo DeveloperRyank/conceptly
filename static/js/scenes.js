@@ -250,8 +250,40 @@ function mountScene(host, scene, params, report) {
   const svg = host.firstChild,
     grip = svg.lastChild;
   const mesh = scene.id === "cuboid" ? solid(host) : null;
+  let media;
+  if (scene.id === "refraction") {
+    media = document.createElement("div");
+    media.className = "media-pair";
+    for (const [key, name, initial] of [
+      ["n1", "From", 1],
+      ["n2", "To", 1.5],
+    ]) {
+      const field = document.createElement("label"),
+        select = document.createElement("select");
+      field.textContent = name;
+      for (const [material, n] of [
+        ["Air", 1],
+        ["Water", 1.33],
+        ["Glass", 1.5],
+        ["Diamond", 2.42],
+      ])
+        select.add(new Option(material + " · " + n, n));
+      select.value = params?.[key] || initial;
+      select.onchange = () => change(x);
+      field.append(select);
+      media.append(field);
+    }
+    host.prepend(media);
+  }
   function paint() {
-    const data = scene.render(x),
+    const data = media
+        ? rayBoard(
+            x,
+            ...Array.from(media.querySelectorAll("select"), (el) =>
+              Number(el.value),
+            ),
+          )
+        : scene.render(x),
       [cx, cy] = Object.values(data.anchors)[0];
     svg.firstChild.innerHTML = data.svg;
     mesh?.(x);
@@ -265,7 +297,10 @@ function mountScene(host, scene, params, report) {
     }))
       grip.setAttribute("aria-" + k, v);
     host.lastChild.textContent = data.read;
-    report(scene.report(x), grip.classList.contains("used"));
+    report(
+      { scene: scene.id, [scene.key]: x, ...data.state },
+      grip.classList.contains("used"),
+    );
   }
   function change(value) {
     grip.classList.add("used");
@@ -299,10 +334,18 @@ function mountScene(host, scene, params, report) {
   };
   grip.onpointermove = (e) => {
     if (!drag || scene.axis === "toggle") return;
-    const scale = 720 / svg.getBoundingClientRect().width;
+    const scale = 1 / svg.getScreenCTM().a;
     let dx = (e.clientX - drag[0]) * scale,
       dy = (drag[1] - e.clientY) * scale;
+    if (media) {
+      const pos = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+        svg.getScreenCTM().inverse(),
+      );
+      change(Math.atan2(360 - pos.x, Math.max(0, 185 - pos.y)) / degree);
+      return;
+    }
     const unit =
+      scene.perUnit ||
       {
         lever: 55,
         spring: 14,
@@ -311,7 +354,8 @@ function mountScene(host, scene, params, report) {
         equation: 40,
         cuboid: 40,
         filtration: 0.7,
-      }[scene.id] || 1;
+      }[scene.id] ||
+      1;
     change(
       drag[2] +
         (scene.axis === "down"

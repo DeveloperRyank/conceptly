@@ -555,3 +555,293 @@ body.page-lesson {
     min-width: 0;
   }
 }
+
+/* Keep the baseline stable while each line is being written. */
+#studio #paper {
+  width: min(100%, 870px);
+  justify-content: flex-start;
+  padding-top: clamp(14px, 7vh, 74px);
+  gap: 16px;
+}
+#studio #paper:has(#illustration:empty) {
+  padding-top: clamp(22px, 15vh, 148px);
+  max-width: 790px;
+}
+#studio #paper #heading {
+  font-size: clamp(20px, 2vw, 27px);
+  line-height: 1.22;
+}
+#studio #working {
+  font:
+    400 clamp(16px, 1.52vw, 21px) / 1.52 "DM Sans",
+    sans-serif;
+  gap: 0.75em;
+  letter-spacing: -0.012em;
+}
+#studio #illustration:not(:empty) + #working {
+  font-size: clamp(16px, 1.3vw, 18px);
+  max-height: 25%;
+}
+#studio #working strong {
+  color: #ffa79b;
+  border: 0;
+  font-weight: 600;
+}
+#studio #working .katex {
+  font-size: 1.08em;
+}
+#studio #working .ink-line {
+  padding: 2px 0;
+  max-width: 100%;
+  line-height: inherit;
+}
+#studio #working .ink-line[data-prior] {
+  color: #d2ddee;
+}
+#studio #paper h2 {
+  color: #fff;
+}
+#studio h1 {
+  font-size: clamp(15px, 1.35vw, 19px);
+}
+#studio .wordmark {
+  font-size: clamp(24px, 2.25vw, 31px);
+}
+#studio .orb-key {
+  width: clamp(42px, 4vw, 52px);
+  height: auto;
+  font-size: 21px;
+  transition:
+    transform 0.18s,
+    box-shadow 0.24s,
+    background 0.24s;
+}
+#studio .orb-key svg {
+  width: 1.04em;
+  height: 1.04em;
+}
+#studio .orb-key:active,
+#studio #orb:active {
+  transform: scale(0.89);
+  box-shadow: inset 0 4px 9px #0005;
+}
+#studio #dock {
+  gap: clamp(12px, 2.45vw, 34px);
+  padding: 24px 0 32px;
+}
+#studio #orb {
+  width: clamp(58px, 6vw, 73px);
+  margin-inline: 1.4vw;
+  transition:
+    transform 0.2s,
+    box-shadow 0.4s;
+}
+#studio #orb:before,
+#studio #orb:after {
+  display: none;
+}
+#orb svg {
+  position: absolute;
+  inset: -32%;
+  width: 164%;
+  height: 164%;
+  fill: none;
+  stroke: #ffbcaf;
+  stroke-width: 0.85;
+  pointer-events: none;
+}
+#orb path:nth-child(2) {
+  opacity: 0.63;
+}
+#orb path:last-child {
+  opacity: 0.36;
+}
+#studio #orb[data-mode="Speaking"] {
+  box-shadow: 0 0 56px 13px #ff786954;
+}
+#studio #orb[data-mode="Paused"] {
+  box-shadow: none;
+  opacity: 0.68;
+}
+#studio #orb[data-mode="Listening"] svg {
+  stroke: #fff2dc;
+}
+#studio #mode {
+  font-size: 10px;
+  top: calc(100% + 16px);
+}
+#illustration:has(.media-pair) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#studio #illustration .beam {
+  stroke: #ff8978;
+  stroke-width: 3;
+}
+.media-pair {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.media-pair label {
+  color: #c6d5ec;
+  font-size: 14px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.media-pair select {
+  font: inherit;
+  max-width: 135px;
+  padding: 6px;
+  border-radius: 9px;
+  color: #fff;
+  background: #192e51;
+  border: 1px solid #ffffff38;
+}
+#studio #illustration small {
+  height: auto;
+  min-height: 20px;
+  text-align: center;
+  font-size: clamp(13px, 1.1vw, 16px);
+}
+#studio #check:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#studio #check [hidden],
+#studio #check[hidden] {
+  display: none;
+}
+#prompt:not(:empty) {
+  width: 100%;
+  color: #ffb4a9;
+  font-size: 17px;
+}
+#check input,
+#check button {
+  font: 500 15px "DM Sans";
+  border: 1px solid #ffffff35;
+  padding: 9px 14px;
+  border-radius: 20px;
+  color: white;
+  background: #ffffff0d;
+}
+#check input {
+  flex: 1;
+  min-width: 88px;
+}
+#check button {
+  cursor: pointer;
+}
+#check #submit-answer,
+#check:has(input[hidden]) #skip {
+  background: #ffa092;
+  color: #0b1730;
+}
+#check:has(input[hidden]) {
+  justify-content: center;
+}
+#check input::placeholder {
+  color: #c3cde1;
+}
+@media (max-width: 600px) {
+  #studio #paper {
+    gap: 12px;
+    padding-top: 4vh;
+  }
+  #studio #paper:has(#illustration:empty) {
+    padding-top: 9vh;
+  }
+  #studio #dock {
+    gap: 3.3vw;
+  }
+  #studio #illustration svg[viewBox="0 0 720 370"] text {
+    font-size: 24px;
+  }
+  .media-pair {
+    gap: 8px;
+  }
+  .media-pair label,
+  .media-pair select {
+    font-size: 13px;
+  }
+  .media-pair select {
+    max-width: 106px;
+  }
+  #studio #working {
+    font-size: 16px;
+  }
+}
+@media (max-height: 550px) {
+  #studio #paper,
+  #studio #paper:has(#illustration:empty) {
+    padding: 0;
+    gap: 4px;
+  }
+  #studio #dock {
+    padding: 4px 0 19px;
+  }
+  #studio #orb,
+  #studio .orb-key {
+    width: 38px;
+  }
+  #studio #mode {
+    top: 110%;
+  }
+  #studio #paper #heading {
+    font-size: 17px;
+  }
+  #studio #working {
+    font-size: 15px;
+  }
+  #studio #paper:has(.media-pair) {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    grid-template-rows: auto 1fr auto;
+  }
+  #paper:has(.media-pair) #illustration {
+    grid-column: 2;
+    grid-row: 1/4;
+  }
+  #studio #paper:has(.media-pair) #working {
+    max-height: none;
+  }
+}
+#studio #working {
+  padding-block: 5px;
+}
+#studio .grip:focus {
+  outline: none;
+}
+#studio .grip:focus-visible circle:nth-child(2) {
+  stroke: white;
+  stroke-width: 3;
+}
+#studio .ink-line[data-writing]::after {
+  content: "";
+  position: absolute;
+  left: var(--pen-x);
+  top: var(--pen-y);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ff9483;
+  box-shadow: 0 0 7px #ff796c;
+}
+@media (max-width: 600px) and (min-height: 560px) {
+  #studio #paper:has(.media-pair) {
+    justify-content: center;
+    padding-top: 0;
+  }
+  #studio #illustration:has(.media-pair) {
+    flex: 0 1 43vh;
+  }
+}
+.scene-instruction {
+  font-size: 15px;
+  text-align: center;
+  color: #c4cfe0;
+}

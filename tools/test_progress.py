@@ -49,6 +49,24 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(profile.get_concepts(sid=self.a)[0]["answers"],1)
         self.assertFalse(profile.get_concepts(sid=self.b))
 
+    def test_guided_practice_checks_cached_material(self):
+        import json
+        subject, topic = "physics", "refraction_of_light"
+        prompt = "What is the angle to the normal if a ray is 60 degrees to the surface?"
+        script = {"steps":[{"op":"caption","section":"example","concept":"snells_law"},
+                           {"op":"write","id":"question","text":prompt},
+                           {"op":"caption","section":"continuation"},
+                           {"op":"write","id":"answer","text":"30 degrees"}]}
+        profile.save_lesson(subject,topic,script,"fixture",sid=self.a)
+        with patch.object(web.llm, "chat", return_value=json.dumps(dict(
+            say="Correct, those angles add up to ninety degrees.",move="continue",correct=True))) as model:
+            response=self.client.post("/api/lesson/respond",json=dict(
+                subject=subject,topic=topic,intent="speech",speech="Thirty degrees",challenge=prompt),
+                headers={"X-CSRF-Token":"fixture-csrf"})
+            self.assertTrue(response.get_json()["graded"])
+            self.assertEqual(json.loads(model.call_args.args[1])["reference"],"30 degrees")
+            self.assertEqual(profile.get_concepts(sid=self.a)[0]["answers"],1)
+
     def test_account_photo_round_trip(self):
         from io import BytesIO
         from PIL import Image
