@@ -100,7 +100,7 @@ window.Voice = (function () {
       const best = choices.sort((a,b) => rank(b)-rank(a))[0];
       if (best) u.voice = best;
       u.lang = best?.lang || "en-US";
-      u.pitch = 1.16;
+      u.pitch = 1.0;
     }
     u.rate = rate;
     lineLength = text.length;

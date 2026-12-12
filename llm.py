@@ -699,7 +699,7 @@ VOICESTUDIO_VOICE = os.environ.get("VOICESTUDIO_VOICE", "default").strip()
 # The private Gradio Space accepts voice attributes through its design endpoint.
 SPACE_TOKEN = os.environ.get("CONCEPTLY_VOICE_TOKEN", "").strip()
 SPACE_HOST = "https://ryank12-conceptly-voice.hf.space"
-VOICE_PROFILE = ("Male", "Young adult", "High", "American", 1.05)
+VOICE_PROFILE = ("Male", "Young adult", "Moderate", "American", 1.05)
 
 
 def _space_synthesize(text):
@@ -775,7 +775,7 @@ def _edge_synthesize(text, voice):
         chunks = []
         # The hosted voice has to be heard at the lesson's own pace, not at the rate it
         # reads a page out loud, or the fallback would talk over the hand.
-        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE, pitch="+15Hz").stream():
+        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE, pitch="+0Hz").stream():
             if chunk.get("type") == "audio":
                 chunks.append(chunk["data"])
         return b"".join(chunks)
