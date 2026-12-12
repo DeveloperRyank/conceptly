@@ -1,0 +1,202 @@
+@property --cm-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.cm-bloom,
+.cm-ring,
+.cm-halo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.cm-bloom::before,
+.cm-halo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--cm-x, 50%) var(--cm-y, 50%),
+    var(--cm-light),
+    rgba(255, 121, 108, 0) 62%
+  );
+  opacity: 0;
+  transition: opacity var(--cm-fade) ease;
+}
+.cm-halo {
+  --cm-light: #ff796c42;
+}
+.cm-bloom.lit::before,
+.cm-halo.lit::before,
+.cm-halo[aria-pressed="true"]::before {
+  opacity: 1;
+  transition-duration: var(--cm-rise);
+}
+.cm-bloom:not(:disabled):active,
+.cm-bloom.cm-down {
+  transform: scale(0.94);
+}
+.cm-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--cm-angle, 0deg),
+    var(--cm-cream),
+    var(--cm-coral),
+    rgba(246, 243, 238, 0),
+    var(--cm-cream)
+  );
+  -webkit-mask:
+    linear-gradient(white 0 0) content-box,
+    linear-gradient(white 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity var(--cm-edge);
+}
+.cm-ring.on::after {
+  opacity: 1;
+}
+.cm-ring.cm-spin.on::after {
+  animation: cm-turn var(--cm-cycle) linear infinite;
+}
+.cm-ring.cm-away::after {
+  animation-play-state: paused;
+}
+@keyframes cm-turn {
+  to {
+    --cm-angle: 360deg;
+  }
+}
+.cm-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.cm-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+}
+.cm-track {
+  position: relative;
+  width: 54px;
+  height: 30px;
+  border: 1px solid #f6f3ee60;
+  border-radius: 20px;
+  background: var(--cm-navy);
+  isolation: isolate;
+}
+.cm-track::before,
+.cm-track::after {
+  position: absolute;
+  content: "";
+  inset: 3px auto auto 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  transition:
+    transform var(--cm-toggle) var(--cm-spring),
+    opacity var(--cm-toggle);
+}
+.cm-track::before {
+  background: var(--cm-coral);
+  filter: blur(12px);
+  opacity: 0;
+}
+.cm-track::after {
+  background: linear-gradient(135deg, #f6f3eebf, #f6f3ee40);
+  backdrop-filter: blur(6px);
+  box-shadow:
+    inset 1px 1px 1px #fff9,
+    inset -1px -1px 2px #f6f3ee55;
+}
+.cm-toggle input:checked + .cm-track::before,
+.cm-toggle input:checked + .cm-track::after {
+  transform: translateX(24px);
+  opacity: 1;
+}
+.cm-toggle input:disabled ~ * {
+  opacity: 0.5;
+}
+.cm-pill {
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+  padding: 4px;
+  border-radius: 30px;
+  background: var(--cm-navy);
+  border: 1px solid #f6f3ee30;
+}
+.cm-pill > i {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--cm-coral);
+  border-radius: 24px;
+  transform-origin: left;
+}
+.cm-pill > button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  background: none;
+  color: var(--cm-cream);
+  padding: 10px 14px;
+  border: none;
+  border-radius: 24px;
+}
+.cm-pill > button[aria-pressed="true"] {
+  color: var(--cm-navy);
+}
+.cm-pill > button:not([aria-pressed="true"]) span {
+  display: none;
+}
+.cm-key {
+  background: var(--cm-cream);
+  color: var(--cm-navy);
+  box-shadow:
+    -3px -3px 7px white,
+    3px 4px 7px #0b173035;
+}
+.cm-key:active,
+.cm-key[aria-pressed="true"] {
+  box-shadow:
+    inset -2px -2px 5px white,
+    inset 3px 3px 5px #0b173036,
+    0 5px 9px #ff796c88;
+}
+.cm-focus:focus-visible,
+.cm-toggle input:focus-visible + .cm-track,
+.cm-pill button:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--cm-focus);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.cm-bloom, .cm-halo, .cm-ring, .cm-track, .cm-key, .cm-pill button),
+  :is(.cm-bloom, .cm-halo, .cm-ring, .cm-track)::before,
+  :is(.cm-ring, .cm-track)::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .cm-bloom:not(:disabled):active,
+  .cm-bloom.cm-down {
+    transform: none;
+  }
+}
+button.cm-key:is(:active,[aria-pressed=true]){box-shadow:inset -2px -2px 5px white,inset 3px 3px 5px #0b173036,0 5px 9px #ff796c88}
+.cm-pill>button[aria-pressed=true]{box-shadow:none}
+.cm-toggle input:disabled+.cm-track{filter:opacity(.55)}

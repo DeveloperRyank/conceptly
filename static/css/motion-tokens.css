@@ -1,0 +1,15 @@
+:root {
+  --cm-navy: #0b1730;
+  --cm-cream: #f6f3ee;
+  --cm-coral: #ff796c;
+  --cm-glass: #142542;
+  --cm-light: rgba(255, 121, 108, 0.8);
+  --cm-focus: 0 0 0 2px #ff998e, 0 0 16px #ff796c66;
+  --cm-rise: 100ms;
+  --cm-fade: 900ms;
+  --cm-edge: 400ms;
+  --cm-cycle: 3s;
+  --cm-toggle: 450ms;
+  --cm-slide: 500ms;
+  --cm-spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+}

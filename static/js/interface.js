@@ -39,7 +39,7 @@
 
 document.addEventListener('pointerdown',event=>{
   const key=event.target.closest('button,.btn,.opt-pill,.segments a');
-  if(!key||key.disabled)return;
+  if(!key||key.disabled||key.closest('#motion-guide'))return;
   const bounds=key.getBoundingClientRect();
   key.style.setProperty('--px',(event.clientX-bounds.left)+'px');
   key.style.setProperty('--py',(event.clientY-bounds.top)+'px');
