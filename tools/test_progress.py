@@ -58,6 +58,13 @@ class ProgressTests(unittest.TestCase):
                            {"op":"caption","section":"continuation"},
                            {"op":"write","id":"answer","text":"30 degrees"}]}
         profile.save_lesson(subject,topic,script,"fixture",sid=self.a)
+        with patch.object(web.llm, "chat", side_effect=TimeoutError):
+            result = self.client.post("/api/lesson/respond",json=dict(
+                subject=subject,topic=topic,intent="speech",speech="Twenty degrees",challenge=prompt),
+                headers={"X-CSRF-Token":"fixture-csrf"}).get_json()
+            self.assertIsNone(result["graded"])
+            self.assertIn("30 degrees", result["say"])
+            self.assertFalse(profile.get_concepts(sid=self.a))
         with patch.object(web.llm, "chat", return_value=json.dumps(dict(
             say="Correct, those angles add up to ninety degrees.",move="continue",correct=True))) as model:
             response=self.client.post("/api/lesson/respond",json=dict(

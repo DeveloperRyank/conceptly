@@ -34,7 +34,9 @@ function notify(text) {
     noticeTimer = setTimeout(() => (notice.textContent = ""), 240);
   }, 6760);
 }
+let tutorRequest = null;
 function halt() {
+  tutorRequest = null;
   epoch++;
   reading = false;
   cancelAnimationFrame(inkFrame);
@@ -44,6 +46,7 @@ function halt() {
   mode(micOn ? "Listening" : "Ready");
 }
 function interrupt() {
+  if (tutorRequest !== null) return;
   halt();
   mode("Listening");
   timer = setTimeout(() => {
@@ -55,7 +58,7 @@ function post(path, data) {
     method: "POST",
     headers: csrfHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ subject: SUBJECT, topic: TOPIC, ...data }),
-    signal: AbortSignal.timeout(11000),
+    signal: AbortSignal.timeout(path === "respond" ? 26000 : 11000),
   });
 }
 let reviewing = false;
@@ -441,13 +444,20 @@ const check = byId("check"),
   answer = byId("answer"),
   promptLine = byId("prompt");
 function dismissCheck() {
+  setChecking(false);
   waiting = null;
   check.hidden = true;
   answer.value = "";
   questionId = null;
 }
-function hold(b, question, kind) {
-  waiting = { b, kind };
+function setChecking(busy) {
+  answer.readOnly = busy;
+  byId("submit-answer").disabled = busy;
+  byId("submit-answer").textContent = busy ? "Checking…" : "Check";
+}
+function hold(b, question, kind, original = question) {
+  setChecking(false);
+  waiting = { b, kind, original };
   promptLine.textContent = question;
   answer.hidden = byId("submit-answer").hidden = kind === "explore";
   byId("skip").textContent =
@@ -462,6 +472,7 @@ function hold(b, question, kind) {
 }
 function continueLesson() {
   const last = waiting?.b;
+  halt();
   dismissCheck();
   if (last === course.at(-1)) {
     halt();
@@ -542,7 +553,7 @@ function jump(i, c = 0) {
   playPart();
 }
 async function askTutor(text, intent, b = course[index]) {
-  if (!b) return;
+  if (!b || tutorRequest !== null) return;
   if (/^(repeat|say that again|replay)[.!?]?$/i.test(text))
     return jump(index, chunk);
   if (/^(?:continue|go on|resume)[.!?]?$/i.test(text)) {
@@ -560,13 +571,17 @@ async function askTutor(text, intent, b = course[index]) {
   }
   if (/^go back[.!?]?$/i.test(text)) return jump(Math.max(0, index - 1));
   const pending = waiting;
-  const originalPrompt = promptLine.textContent;
+  const originalPrompt = pending?.original || promptLine.textContent;
   const answering =
     pending && pending.kind !== "explore" && intent === "speech";
   halt();
   const id = epoch;
+  tutorRequest = id;
   mode("Thinking");
-  check.hidden = true;
+  if (answering) {
+    answer.value = text;
+    setChecking(true);
+  } else check.hidden = true;
   if (text) {
     recent.push(text);
     if (recent.length > 3) recent.shift();
@@ -575,6 +590,7 @@ async function askTutor(text, intent, b = course[index]) {
     const response = await post("respond", {
       intent,
       question_id: questionId,
+      reflection: answering && pending.kind === "reflection" ? originalPrompt : null,
       step: b.text || b.chunks.join(" "),
       predict: Boolean(b.predict && intent === "boundary"),
       concept: b.concept,
@@ -590,19 +606,25 @@ async function askTutor(text, intent, b = course[index]) {
     });
     const data = await readJSON(response);
     if (id !== epoch) return;
+    tutorRequest = null;
     if (answering && typeof data.graded === "boolean") {
       const board = byId("answer");
       board.classList.remove("cm-right", "cm-retry");
       board.classList.add(data.graded ? "cm-right" : "cm-retry");
     }
-    const reply = cleanInk(data.say);
+    const reply = cleanInk(data.say || "");
     if (!response.ok || !reply)
       throw Error(data.error || "No explanation was returned.");
     questionId = data.question_id || null;
     const asking = data.move === "ask_open" || intent === "boundary";
     if (asking) hold(b, reply, "question");
-    else if (Voice.isBlocked() || !Voice.available() || answering)
-      notify(reply);
+    else if (answering) {
+      hold(b, reply, data.graded === true ? "explore" : pending.kind, originalPrompt);
+      if (data.graded !== true) {
+        byId("submit-answer").textContent = "Retry";
+        if (pending.kind !== "challenge") byId("skip").textContent = "Continue";
+      }
+    } else if (Voice.isBlocked() || !Voice.available()) notify(reply);
     const parts = sentenceParts(reply);
     function respond() {
       if (parts.length) {
@@ -610,14 +632,9 @@ async function askTutor(text, intent, b = course[index]) {
         return;
       }
       if (asking) return;
-      if (answering && data.graded !== null && data.graded !== undefined) {
-        if (data.graded === false) {
-          hold(b, "Try again using the feedback, or continue.", pending.kind);
-          byId("skip").textContent =
-            pending.kind === "challenge" ? "Show working" : "Continue";
-        } else if (Voice.isBlocked() || !Voice.available()) {
-          hold(b, reply, "explore");
-        } else continueLesson();
+      if (answering) {
+        if (data.graded === true && !Voice.isBlocked() && Voice.available())
+          continueLesson();
       } else if (pending) hold(b, originalPrompt, pending.kind);
       else if (!paused) playPart();
       else pauseState();
@@ -625,6 +642,8 @@ async function askTutor(text, intent, b = course[index]) {
     respond();
   } catch (e) {
     if (id !== epoch) return;
+    tutorRequest = null;
+    mode(micOn ? "Listening" : "Ready");
     if (intent === "boundary") {
       hold(
         b,
@@ -634,7 +653,16 @@ async function askTutor(text, intent, b = course[index]) {
         "reflection",
       );
     } else {
-      notify(e.message);
+      const reason = ["TimeoutError", "AbortError"].includes(e.name)
+        ? "Feedback took too long."
+        : e instanceof TypeError ? "Could not reach the tutor." : e.message;
+      if (answering) {
+        hold(b, originalPrompt + " " + reason + " Retry or continue.", pending.kind, originalPrompt);
+        byId("submit-answer").textContent = "Retry";
+        if (pending.kind !== "challenge") byId("skip").textContent = "Continue";
+        return;
+      }
+      notify(reason);
       if (pending) check.hidden = false;
       else if (!paused) playPart();
     }
@@ -680,7 +708,7 @@ byId("slower").onclick = (e) => {
   Voice.setRate(slow ? 0.9 : 1.09);
 };
 byId("freeze").onclick = () => {
-  if (!course.length) return;
+  if (!course.length || tutorRequest !== null) return;
   if (waiting && !reading && !paused && !check.hidden) return;
   if (paused) {
     paused = false;

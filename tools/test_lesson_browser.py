@@ -135,7 +135,25 @@ def main():
                         page.evaluate("jump(course.findIndex(b=>b.title==='The normal is our reference'))")
                         page.evaluate("askTutor('', 'boundary')")
                         page.locator("#answer").wait_for()
+                        # Simulate a lost reply while the mic fires an interim event.
+                        page.evaluate("""() => {
+                          window.originalFetch = window.fetch;
+                          window.fetch = (url, opts) => {
+                            if (!url.endsWith('/respond')) return originalFetch(url, opts);
+                            return new Promise((_, reject) => {
+                              window.timeoutReply = () => reject(new DOMException("signal timed out", "TimeoutError"));
+                            });
+                          };
+                        }""")
                         page.locator("#answer").fill("The normal")
+                        page.locator("#submit-answer").click()
+                        page.evaluate("interrupt(); timeoutReply(); window.fetch = originalFetch")
+                        page.get_by_text("Retry",exact=True).wait_for()
+                        assert page.locator("#answer").input_value()=="The normal"
+                        assert page.locator("#answer").is_editable()
+                        assert "Feedback took too long" in page.locator("#prompt").inner_text()
+                        assert page.evaluate("questionId==='issued' && tutorRequest===null")
+
                         page.locator("#submit-answer").click()
                         page.get_by_text("Yes, the normal.",exact=True).wait_for()
                         page.evaluate("window.__utterance.onend()")

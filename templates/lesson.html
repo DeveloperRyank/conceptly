@@ -6,7 +6,7 @@
 {% endmacro %}
 {% block content %}
 <link rel="stylesheet" href="/static/vendor/katex.min.css">
-<link rel="stylesheet" href="/static/css/studio.css?v=motion7">
+<link rel="stylesheet" href="/static/css/studio.css?v=motion8">
 <section id="studio" class="preparing">
 {% include "_lesson_loader.html" %}
 <header><a class="wordmark" href="{{ url_for('subject',subject=subject) }}">Conceptly</a><h1>{{ name }}</h1>
@@ -16,7 +16,7 @@
 <h2 id="heading"></h2>
 <div id="illustration"></div><div id="working"></div>
 <form id="check" hidden>
-<label for="answer" id="prompt"></label>
+<label for="answer" id="prompt" aria-live="polite"></label>
 <input id="answer" maxlength="600" autocomplete="off" placeholder="Say or type your answer" aria-label="Your answer">
 <button id="submit-answer">Check</button><button id="skip" type="button">Skip</button>
 </form>
@@ -60,6 +60,6 @@
 <script src="/static/vendor/mhchem.min.js"></script>
 {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
 {% for file in ['diagrams','whiteboard','voice','scenes','labs','course','conversation','lesson'] %}
-<script src="/static/js/{{ file }}.js?v=motion7"></script>
+<script src="/static/js/{{ file }}.js?v=motion8"></script>
 {% endfor %}
 {% endblock %}
