@@ -53,6 +53,25 @@ def main():
                             box=page.locator('#lesson-loader').bounding_box()
                             assert abs(box['x']+box['width']/2-width/2)<2
                             assert abs(box['y']+box['height']/2-500)<2
+                            def sample():
+                                return page.locator('.science-loader').evaluate("""svg => {
+                                    const style = selector => getComputedStyle(svg.querySelector(selector));
+                                    return [style('.loader-flask').transform, style('.atom-orbits').transform,
+                                            style('.electron').strokeDashoffset, style('.flask-bubble').transform,
+                                            style('.loader-flask').opacity, style('.loader-atom').opacity];
+                                }""")
+                            before=sample()
+                            page.wait_for_timeout(350)
+                            after=sample()
+                            assert before[:4]==after[:4] and before[4:]!=after[4:], (before,after)
+                            page.emulate_media(reduced_motion="no-preference")
+                            page.wait_for_timeout(150)
+                            before=sample()
+                            page.wait_for_timeout(350)
+                            after=sample()
+                            assert all(a!=b for a,b in zip(before[:4],after[:4])), (before,after)
+                            page.emulate_media(reduced_motion="reduce")
+                            print("Motion verified",width,flush=True)
                             if width==390: page.screenshot(path='/workspace/work/loader-390.png')
                         page.goto(base+'/')
                         avatar=page.locator('.profile-circle')
