@@ -295,8 +295,11 @@ def main():
                                 page.evaluate("window.__clip.onended()")
                             else:
                                 page.evaluate("window.__clip.onerror()")
-                                page.locator('#read-line').click()
-                                page.locator('#read-line').click()
+                                assert not page.locator('#read-line').count()
+                                assert not page.locator('#finish').is_visible()
+                                page.locator('#audio-retry').click()
+                                page.wait_for_function("window.__clip?.onended && Voice.hasStarted()")
+                                page.evaluate("window.__clip.onended()")
                             page.locator('#finish').wait_for(timeout=5000)
                             assert page.evaluate("!micOn && completed && Voice.isDone()")
                             assert not page.locator('#dock').is_visible()

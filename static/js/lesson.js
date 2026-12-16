@@ -41,9 +41,7 @@ function halt() {
   cancelAnimationFrame(inkFrame);
   clearTimeout(timer);
   Voice.cancel();
-  delete byId("read-line").dataset.reading;
-  byId("read-line").textContent = "Show this line as text";
-  byId("audio-retry").hidden = byId("read-line").hidden = true;
+  byId("audio-retry").hidden = true;
   mode(micOn ? "Listening" : "Ready");
 }
 function interrupt() {
@@ -389,19 +387,17 @@ function speakLine(text, after, beat = null) {
   reading = true;
   mode("Speaking");
   let finished = false;
-  function end(readAsText = false) {
+  function end() {
     if (id !== epoch || finished) return;
     finished = true;
     mode(micOn ? "Listening" : "Ready");
     const silent =
       !Voice.available() || Voice.isBlocked() || !Voice.hasStarted();
-    const delay = readAsText
-      ? 0
-      : silent
-        ? Math.max(0, duration - (performance.now() - start))
-        : /[?]$/.test(text)
-          ? 240
-          : 55;
+    const delay = silent
+      ? Math.max(0, duration - (performance.now() - start))
+      : /[?]$/.test(text)
+        ? 240
+        : 55;
     timer = setTimeout(() => {
       if (id !== epoch) return;
       reading = false;
@@ -880,28 +876,10 @@ window.onNarrationBlocked = (permission) => {
     ? "Enable lesson audio"
     : "Voice unavailable. Retry this line";
   retry.hidden = false;
-  byId("read-line").hidden = permission;
-};
-byId("read-line").onclick = () => {
-  const btn = byId("read-line");
-  if (btn.dataset.reading) {
-    delete btn.dataset.reading;
-    btn.hidden = true;
-    btn.textContent = "Show this line as text";
-    byId("notice").textContent = "";
-    Voice.finishAsText();
-    return;
-  }
-  clearTimeout(noticeTimer);
-  byId("notice").classList.remove("cm-out");
-  byId("notice").textContent = spokenLine;
-  byId("audio-retry").hidden = true;
-  btn.dataset.reading = "1";
-  btn.textContent = "Continue";
 };
 byId("audio-retry").onclick = () => {
   audioReady();
-  byId("audio-retry").hidden = byId("read-line").hidden = true;
+  byId("audio-retry").hidden = true;
   mode("Speaking");
   Voice.retry();
 };

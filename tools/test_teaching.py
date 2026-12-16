@@ -332,6 +332,25 @@ class StructuredLessonTests(unittest.TestCase):
             self.assertEqual(post.call_args.kwargs['json']['generationConfig']['responseJsonSchema'],schema)
 
 class PlayerUpgradeTests(unittest.TestCase):
+    def test_edge_recovers_without_replaying_partial_audio(self):
+        from edge_tts.exceptions import NoAudioReceived
+        llm = tutor.llm
+
+        async def turn(data, error=None):
+            if data:
+                yield {"type":"audio", "data":data}
+            if error:
+                raise error
+
+        with patch("edge_tts.Communicate") as speaker, patch("asyncio.sleep"):
+            speaker.return_value.stream.side_effect = [
+                turn(None, NoAudioReceived("closed")),
+                turn(b"partial", TimeoutError()),
+                turn(b"complete"),
+            ]
+            self.assertEqual(llm._edge_synthesize("Hello", llm.EDGE_VOICE), (b"complete","audio/mpeg"))
+            self.assertEqual([call.args for call in speaker.call_args_list], [("Hello", llm.EDGE_VOICE)]*3)
+
     def test_reference_outage_never_switches_speaker(self):
         llm=tutor.llm
         with patch.multiple(llm, SPACE_TOKEN="test", VOICESTUDIO_URL="https://example.invalid",

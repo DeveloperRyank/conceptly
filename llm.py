@@ -56,12 +56,7 @@ except ValueError:
 # answer it already has. Raise it with LLM_CHAT_BUDGET_SECONDS if a paid model is added.
 CHAT_BUDGET = float(os.environ.get("LLM_CHAT_BUDGET_SECONDS", "240") or 240)
 
-# Narration order: Kokoro (local ONNX, no key, no quota, works offline) first whenever
-# models/ holds the v1.0 files, then Edge TTS (Microsoft neural, free) and Gemini TTS as
-# hosted fallbacks. TTS_PROVIDER="edge" skips straight to the hosted pair, and
-# KOKORO_VOICE picks one of its 54 voices (e.g. af_heart, af_bella, bf_emma, am_michael).
-# Andrew is one of Microsoft's conversational-class neural voices — noticeably more
-# natural prosody than the older "General" voices (Sonia et al.), still free.
+# narrator() selects a single service at configuration time.
 TTS_PROVIDER = (os.environ.get("TTS_PROVIDER", "edge") or "edge").strip().lower()
 EDGE_VOICE = (os.environ.get("EDGE_TTS_VOICE", "") or "en-US-AndrewNeural").strip()
 
@@ -808,28 +803,44 @@ def _pcm_to_wav(pcm, rate):
     return buf.getvalue()
 
 
-def _edge_synthesize(text, voice):
-    """Return (mp3_bytes, "audio/mpeg") using Microsoft Edge neural voices.
-
-    No API key and effectively unlimited requests. edge-tts is async, so we run a
-    tiny collector loop synchronously (Flask handler threads are plain sync).
-    """
+async def _edge_clip(text, voice):
+    """Only publish a completed turn. Partial MP3s cannot be spliced on retry."""
     import asyncio
+    import logging
+    import aiohttp
     import edge_tts
+    from edge_tts.exceptions import NoAudioReceived, IncompleteAudio, WebSocketError
 
-    async def _collect():
+    # Own the retry budget here. The library's default retry loop can spend
+    # the whole HTTP deadline sleeping or closing the previous socket.
+    for attempt in range(4):
+        started = time.monotonic()
         chunks = []
-        # The hosted voice has to be heard at the lesson's own pace, not at the rate it
-        # reads a page out loud, or the fallback would talk over the hand.
-        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE, pitch="+0Hz", connect_timeout=4, receive_timeout=7).stream():
-            if chunk.get("type") == "audio":
-                chunks.append(chunk["data"])
-        return b"".join(chunks)
+        try:
+            stream = edge_tts.Communicate(
+                text, voice, rate=NARRATION_RATE, pitch="+0Hz",
+                connect_timeout=4, receive_timeout=10, max_retries=0,
+            )
+            async for chunk in stream.stream():
+                if chunk["type"] == "audio":
+                    chunks.append(chunk["data"])
+            mp3 = b"".join(chunks)
+            if not mp3:
+                raise NoAudioReceived("Empty voice response")
+            return mp3, "audio/mpeg"
+        except (NoAudioReceived, IncompleteAudio, WebSocketError,
+                aiohttp.ClientConnectionError, TimeoutError) as exc:
+            logging.getLogger(__name__).warning(
+                "Narration attempt=%d reason=%s partial=%s elapsed=%.2f",
+                attempt + 1, type(exc).__name__, bool(chunks), time.monotonic() - started)
+            if attempt == 3:
+                raise
+            await asyncio.sleep((0.25, 0.65, 1.25)[attempt])
 
-    mp3 = asyncio.run(asyncio.wait_for(_collect(), timeout=10))
-    if not mp3:
-        raise RuntimeError("Edge TTS returned empty audio")
-    return mp3, "audio/mpeg"
+
+def _edge_synthesize(text, voice):
+    import asyncio
+    return asyncio.run(asyncio.wait_for(_edge_clip(text, voice), timeout=23))
 
 
 def _gemini_synthesize(text, voice):

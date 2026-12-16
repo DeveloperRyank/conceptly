@@ -884,7 +884,7 @@ body.page-lesson {
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:10px;
 }
-#studio #drawer .drawer-actions :is(a,button),#studio #read-line:not([hidden]),#studio .finish-actions > * {
+#studio #drawer .drawer-actions :is(a,button),#studio .finish-actions > * {
   display:flex;align-items:center;justify-content:center;
   box-sizing:border-box;min-height:44px;height:auto;width:auto;
   padding:9px 12px;border-radius:22px;border:1px solid #ffffff38;
@@ -894,7 +894,7 @@ body.page-lesson {
 }
 #studio #drawer .drawer-actions > :last-child:nth-child(odd) {grid-column:1/-1}
 @media(max-width:340px){#studio #drawer .drawer-actions{grid-template-columns:1fr}}
-#studio.finished > :is(header,#paper,#dock),#studio #finish[hidden],#studio #read-line[hidden]{display:none}
+#studio.finished > :is(header,#paper,#dock),#studio #finish[hidden]{display:none}
 #studio #finish:not([hidden]) {
   grid-row:1/-1;align-self:center;text-align:center;width:min(100%,620px);
   max-height:100%;overflow:auto;padding:16px 0;

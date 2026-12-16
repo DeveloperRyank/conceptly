@@ -50,7 +50,7 @@ window.Voice = (() => {
           headers: csrfHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ text }),
           signal: AbortSignal.timeout(
-            typeof VOICE_SPACE !== "undefined" && VOICE_SPACE ? 40000 : 12000,
+            typeof VOICE_SPACE !== "undefined" && VOICE_SPACE ? 40000 : 27000,
           ),
         });
         if (response.ok && response.status !== 204) {
@@ -204,12 +204,6 @@ window.Voice = (() => {
     cancel,
     preload,
     retry,
-    finishAsText() {
-      if (!blocked || !current) return;
-      const end = current.end;
-      cancel();
-      end?.(true);
-    },
     available,
     elapsed,
     pause() {
