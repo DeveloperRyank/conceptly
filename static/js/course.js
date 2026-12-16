@@ -2,7 +2,7 @@
 const simulations = {
   "physics:waves_i": ["wave", "wave", /wave|amplitude/i],
   "physics:waves_ii": ["wave", "wave", /wave|amplitude/i],
-  "physics:hookes_law": ["spring", "spring", /load|spring|extension/i],
+
   "physics:turning_effect_of_a_force": ["lever", "lever", /lever|moment/i],
   "physics:reflection_at_curved_surfaces": [
     "curved_mirror",
@@ -499,6 +499,7 @@ function illustration(host, b, report) {
   host.className = "";
   host.replaceChildren();
   if (b.scene) {
+    if (b.scene.experiment) return experiment(host, b.scene, b.saved, report);
     mountScene(host, b.scene, b.saved || b.figure?.params, report);
     return;
   }
@@ -557,4 +558,184 @@ function spokenMath(source) {
     .replace(/\s+/g, " ")
     .replace(/\s+([,.?!])/g, "$1")
     .trim();
+}
+
+// Plan the teacher's opening, checkpoints and closing once, before narration.
+function planLesson(beats, title) {
+  if (!beats.length) return beats;
+  const topic = cleanInk(title);
+  const core = beats.filter(
+    (b) =>
+      !b.section &&
+      !b.scene &&
+      !/^(?:lesson |learning )?(?:intro|welcome|objectives|goals|overview|review · example)/i.test(
+        b.title,
+      ),
+  );
+  const headings = [
+    ...new Set(
+      core
+        .map((b) => b.title.replace(/^Review · /, ""))
+        .filter((t) => t && t !== topic && t.length < 65),
+    ),
+  ].slice(0, 3);
+  const map = beats.find((b) => b.figure?.name === "concept_map")?.figure
+    .labels;
+  if (headings.length < 2 && map)
+    headings.splice(
+      0,
+      headings.length,
+      ...[map.a, map.b, map.c].filter(Boolean),
+    );
+  const route =
+    {
+      fluid_flow:
+        "First we'll follow water through a pipe. Then we'll use conservation of volume to explain why a narrow section speeds it up. Finally, we'll connect that speed to pressure.",
+      hookes_law:
+        "We'll start by measuring the change in a spring's length. Then we'll add weights to see how force and extension are related, and find where that rule stops working.",
+      refraction_of_light:
+        "We'll start by finding the normal. That line lets us measure how light bends, and those angles let us calculate the path of the ray using Snell's law.",
+    }[TOPIC] ||
+    (headings.length >= 2
+      ? "We'll start with " +
+        headings[0] +
+        ". We'll use that idea to make sense of " +
+        headings[1] +
+        ". " +
+        (headings[2]
+          ? "Then we'll bring both together as we explore " + headings[2] + "."
+          : "Then we'll try applying it together.")
+      : "We'll start with the main idea, see how it works in an example, and then give you a chance to explain it in your own words.");
+  const bookend = (section, name, text, note) => {
+    const sheet = { section, title: name, beats: [] };
+    const lines = [{ text: note }];
+    const b = {
+      sheet,
+      section,
+      title: name,
+      text,
+      lines,
+      additions: lines,
+      actions: [],
+      chunks: sentenceParts(text),
+    };
+    sheet.beats.push(b);
+    return b;
+  };
+  const lesson = beats.filter(
+    (b) =>
+      !/^(lesson |learning )?(objectives|goals)$/i.test(b.title) || b.scene,
+  );
+  if (!lesson.length) return beats;
+  const opening = bookend(
+    "welcome",
+    reviewing ? "Review · " + topic : topic,
+    "Hello, welcome to today's lesson on " +
+      topic +
+      ". " +
+      route +
+      " Let's begin.",
+    headings.join("   ·   ") || topic,
+  );
+  const closingIdea = {
+    fluid_flow:
+      "For the same volume flow, halving the cross-sectional area doubles the speed. That's why the water markers moved faster in the narrow pipe.",
+    hookes_law:
+      "Within the elastic range, doubling the force doubles the extension. Remember to measure from the spring's unloaded length.",
+    refraction_of_light:
+      "Measure both angles from the normal. When light enters a medium with a higher refractive index at an angle, it bends towards that normal.",
+  }[TOPIC];
+  const ending = bookend(
+    "closing",
+    "Before you go",
+    "That brings us to the end of " +
+      topic +
+      ". " +
+      (closingIdea ||
+        (headings.length > 1
+          ? "Can you explain how " +
+            headings[0] +
+            " connects to " +
+            headings[1] +
+            " without looking at your notes?"
+          : "Try explaining the main idea to someone else, using an example of your own.")) +
+      " If you're unsure, revisit that part in the outline. Thanks for learning with me.",
+    closingIdea || "One idea, one example, in your own words.",
+  );
+  const visualRules = {
+    chemistry: [
+      [/fractional distillation|distillation apparatus/i, "distillation"],
+      [/filter paper|filtration/i, "filtration"],
+      [/titration|burette/i, "titration"],
+      [/methane molecule/i, "methane"],
+      [/water molecule/i, "water"],
+      [/activation energy/i, "energy_profile"],
+    ],
+    physics: [
+      [
+        /streamline|equation of continuity|narrower pipe|volume flow rate/i,
+        "flow_section",
+      ],
+      [/spring constant|elastic limit/i, "spring"],
+      [/capacitor plates|parallel.plate capacitor/i, "capacitor"],
+      [/electroscope/i, "electroscope"],
+      [/bar magnet/i, "magnetism"],
+      [/wave crest|wavelength/i, "wave"],
+      [/pivot|fulcrum/i, "lever"],
+    ],
+    computer: [
+      [/central processing unit|input devices/i, "computer_system"],
+      [/star topology|star network/i, "network"],
+    ],
+    mathematics: [
+      [/3x\s*\+\s*2\s*=\s*11/i, "balance_terms"],
+      [/right.angled triangle/i, "triangle"],
+      [/cuboid/i, "cuboid3d"],
+    ],
+  };
+  const used = new Set(lesson.map((b) => b.figure?.name));
+  let section = 0;
+  for (const [i, b] of lesson.entries()) {
+    if (
+      !b.scene &&
+      !b.figure &&
+      !b.actions.length &&
+      !b.section &&
+      b.lines.length <= 2
+    ) {
+      const rule = visualRules[SUBJECT]?.find(
+        ([pattern, name]) => !used.has(name) && pattern.test(b.text),
+      );
+      if (rule) {
+        b.figure = { name: rule[1] };
+        used.add(rule[1]);
+      }
+    }
+    if (b.scene) continue;
+    if (b.predict)
+      b.followUp =
+        "Before I show you, which operation would you try next, and why?";
+    else if (
+      !b.section &&
+      !b.scene &&
+      lesson[i + 1]?.sheet !== b.sheet &&
+      !/introduction|objectives/i.test(b.title)
+    ) {
+      section++;
+      if (section === 2)
+        b.followUp =
+          "Let's pause here. How would you explain " +
+          b.title.replace(/^Review · /, "") +
+          " to a friend?";
+      if (section === 5)
+        b.followUp =
+          "Can you give me a real example of " +
+          b.title.replace(/^Review · /, "") +
+          " and explain what happens?";
+    }
+  }
+  if (!lesson.some((b) => b.followUp) && core.length)
+    core.at(-1).followUp =
+      "What would you tell a classmate who asked how " + topic + " works?";
+  return [opening, ...lesson, ending];
 }

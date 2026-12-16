@@ -24,18 +24,22 @@ class CourseTests(unittest.TestCase):
                 script = fixture_script()
                 script["steps"][0] = dict(op="caption", text=topic["name"])
                 cases.append([subject, slug, tutor._illustrate_lesson(script, subject, slug)])
-        js = '\n'.join((ROOT/'static/js'/file).read_text() for file in ('scenes.js', 'labs.js', 'course.js'))
+        js = '\n'.join((ROOT/'static/js'/file).read_text() for file in ('scenes.js', 'labs.js', 'experiments.js', 'course.js'))
         js += """
 const assert=require('node:assert/strict');
 const PRACTICE=[],CONCEPT_NAMES={};
 const cases=JSON.parse(require('fs').readFileSync(0,'utf8'));
-const coverage=[];
+const coverage=[],reviewing=false;let TOPIC,SUBJECT;
 for (const [subject,topic,data] of cases){
- const course=prepareCourse(data,subject,topic);
+ TOPIC=topic; SUBJECT=subject;
+ const course=planLesson(prepareCourse(data,subject,topic),topic);
+ assert.equal(course[0].section,'welcome');
+ assert.equal(course.at(-1).section,'closing');
+ assert(course.some(b=>b.followUp),topic);
  if(course.some(b=>b.scene))coverage.push(topic);
  const lab=labs.get(subject+':'+topic);if(lab)assert(course.some(b=>b.scene?.id===lab.id),topic);
  assert(!course[0].scene && course[0].lines.length,topic);
- assert(course.every(b=>b.chunks.length && b.lines.length<=3),topic);
+ assert(course.every(b=>b.chunks.length && b.additions.length<=3 && b.lines.filter(l=>!l.problem).length<=6),topic);
  assert(course.findIndex(b=>b.section==='recap')<course.findIndex(b=>b.title.startsWith('Test question')),topic);
  assert.equal(course.filter(b=>b.title.startsWith('Test question')).length,2,topic);
  if(topic.startsWith('intro')||topic==='hardware'||topic==='ethics')assert(course.every(b=>!b.scene),topic);
@@ -46,6 +50,7 @@ const old=prepareCourse({title:'Test',steps:[{narration:'Read the axis.',actions
 assert.equal(old[0].actions.length,2);
 assert.equal(old[0].lines[0].text,'x');
 for(const scene of scenes.values()){
+ if(scene.experiment){assert(['flow','loadLab'].includes(scene.id));continue;}
  const [lo,hi,initial]=scene.schema[scene.key];
  assert.equal(scene.validate({[scene.key]:Infinity}),initial);
  for(const v of [lo,initial,hi]){

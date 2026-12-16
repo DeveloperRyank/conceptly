@@ -60,10 +60,10 @@ CHAT_BUDGET = float(os.environ.get("LLM_CHAT_BUDGET_SECONDS", "240") or 240)
 # models/ holds the v1.0 files, then Edge TTS (Microsoft neural, free) and Gemini TTS as
 # hosted fallbacks. TTS_PROVIDER="edge" skips straight to the hosted pair, and
 # KOKORO_VOICE picks one of its 54 voices (e.g. af_heart, af_bella, bf_emma, am_michael).
-# Ava is one of Microsoft's conversational-class neural voices — noticeably more
+# Andrew is one of Microsoft's conversational-class neural voices — noticeably more
 # natural prosody than the older "General" voices (Sonia et al.), still free.
 TTS_PROVIDER = (os.environ.get("TTS_PROVIDER", "edge") or "edge").strip().lower()
-EDGE_VOICE = (os.environ.get("EDGE_TTS_VOICE", "") or "en-US-GuyNeural").strip()
+EDGE_VOICE = (os.environ.get("EDGE_TTS_VOICE", "") or "en-US-AndrewNeural").strip()
 
 # Backwards-compatible name used elsewhere in the app for error messages.
 ULTRA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -380,6 +380,38 @@ def _nemotron_chat(system, user, temperature, max_tokens, json_mode, file, deadl
                         file=file, deadline=deadline, response_schema=schema)
 
 
+def live_reply(system, payload):
+    """Allow Gemini to cover a slow Nemotron turn. Only the caller records grades."""
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    deadline = time.time() + 8
+    if PROVIDER != "nemotron" or not OR_API_KEY or not GEMINI_API_KEY:
+        return extract_json(chat(system, payload, json_mode=True, max_tokens=360, deadline=deadline))
+
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        pending = {pool.submit(_ultra, system, payload, 0.35, 360, True, deadline, None)}
+        backup = False
+        while pending or not backup:
+            left = deadline - time.time()
+            if left <= 0:
+                break
+            if not backup and (not pending or left <= 6.5):
+                backup = True
+                pending.add(pool.submit(_gemini_chat, system, payload, 0.35, 360, True, deadline=deadline))
+            done, pending = wait(pending, timeout=left if backup else left-6.5,
+                                 return_when=FIRST_COMPLETED)
+            for future in done:
+                try:
+                    reply = extract_json(future.result())
+                    if reply.get("say") and reply.get("move") in ("continue","elaborate","simplify","ask_open","repeat"):
+                        return reply
+                except Exception as exc:
+                    print("Live provider unavailable:", type(exc).__name__, flush=True)
+        raise ProviderUnavailable("Neither tutor returned a usable reply in time.")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def chat(system, user, temperature=0.4, max_tokens=3000, json_mode=False, file=None,
          deadline=None, response_schema=None):
     """One chat completion. Returns the assistant text.
@@ -464,7 +496,7 @@ KOKORO_WORKERS = max(1, int(os.environ.get("KOKORO_WORKERS", "") or 4))
 # 0.8 is the middle the control is built around: its fastest setting (1.25x) lands back on
 # 1.0, the narrator's own reading pace, so speeding up returns to a news reader rather
 # than leaving one behind.
-NARRATION_SPEED = max(0.5, min(1.6, float(os.environ.get("NARRATION_SPEED", "") or 0.8)))
+NARRATION_SPEED = max(0.5, min(1.6, float(os.environ.get("NARRATION_SPEED", "") or 1.0)))
 # The hosted fallback speaks the same pace, in the one form its API takes it.
 NARRATION_RATE = f"{round((NARRATION_SPEED - 1) * 100):+d}%"
 
@@ -699,7 +731,7 @@ VOICESTUDIO_VOICE = os.environ.get("VOICESTUDIO_VOICE", "default").strip()
 # The private Gradio Space accepts voice attributes through its design endpoint.
 SPACE_TOKEN = os.environ.get("CONCEPTLY_VOICE_TOKEN", "").strip()
 SPACE_HOST = "https://ryank12-conceptly-voice.hf.space"
-VOICE_PROFILE = ("Male", "Young adult", "Moderate", "American", 1.05)
+VOICE_PROFILE = ("Male", "Young adult", "Moderate", "American", 1.0)
 
 
 def _space_synthesize(text):
@@ -796,7 +828,7 @@ def _gemini_synthesize(text, voice):
     """
     url = f"{GEMINI_BASE}/{GEMINI_TTS_MODEL}:generateContent"
     body = {
-        "contents": [{"parts": [{"text": text}]}],
+        "contents": [{"parts": [{"text": "Read only the passage below as a warm young American male tutor at moderate pitch. Speak to one student, connect phrases smoothly, emphasize key contrasts and give questions a natural lift.\n" + text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},

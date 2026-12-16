@@ -1411,3 +1411,21 @@ TEMPLATES.vector3d = {ops:[
   {text:"x",x:810,y:410,size:22},{text:"y",x:290,y:80,size:22},{text:"z",x:75,y:575,size:22},
   {text:"O",x:275,y:420,size:22},{text:"P (3, 2, 2)",x:590,y:190,size:22},
   {text:"|OP| = √(3² + 2² + 2²) = √17",x:320,y:540,size:20}]};
+
+// Cross sections for the continuity explanation, drawn with the spoken lines.
+TEMPLATES.flow_section = {ops:[
+  {p:[[70,140],[355,140],[645,205],[930,205]],width:4},
+  {p:[[70,420],[355,420],[645,355],[930,355]],width:4},
+  ...[-1,0,1].map(i=>({p:[[70,280+72*i],[355,280+72*i],[645,280+38*i],[930,280+38*i]],color:"#86d9ea",width:2})),
+  {p:[[140,280],[225,280],[203,264],[225,280],[203,296]],color:"#ff796c",width:5},
+  {p:[[685,280],[855,280],[833,264],[855,280],[833,296]],color:"#ff796c",width:5},
+  {text:"Larger area",x:112,y:80,size:26},{text:"Smaller area",x:656,y:144,size:26},
+  {text:"Lower speed",x:112,y:480,size:25},{text:"Higher speed",x:660,y:418,size:25}
+]};
+TEMPLATES.balance_terms = {ops:[
+  {p:[[500,240],[421,450],[579,450],[500,240]]},
+  {p:[[150,240],[850,240]],width:5},
+  ...[260,740].map(x=>({p:[[x,240],[x-120,365],[x+120,365],[x,240]]})),
+  {text:"3x + 2",x:204,y:174,size:32},{text:"11",x:715,y:174,size:32},
+  {text:"Subtract 2 on both sides",x:291,y:525,size:26}
+]};

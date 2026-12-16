@@ -42,7 +42,7 @@ def main():
             script=fixture_script()
             script['steps'][0]={'op':'caption','text':'Introduction'}
             return ('ready',None,tutor._illustrate_lesson(script,subject,topic))
-        with patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=False),patch.object(web.llm,'PROVIDER','gemini'),patch.object(web.tutor,'ask_question',return_value={'answer':'Volume is measured in cubic units.','points':['Use cm³.']}),patch.object(web.tutor,'grade_drawing',return_value={'correct':True,'error_type':None,'teacher_note':'Drawing received and checked.'}):
+        with patch.object(web.llm,'chat',side_effect=TimeoutError),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=False),patch.object(web.llm,'PROVIDER','gemini'),patch.object(web.tutor,'ask_question',return_value={'answer':'Volume is measured in cubic units.','points':['Use cm³.']}),patch.object(web.tutor,'grade_drawing',return_value={'correct':True,'error_type':None,'teacher_note':'Drawing received and checked.'}):
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
             base=f'http://127.0.0.1:{server.server_port}'
             try:
@@ -125,6 +125,7 @@ def main():
                           afterPart(course[index]);
                         }""")
                         page.locator('#answer').wait_for()
+                        assert page.evaluate("!!waiting && tutorRequest===null && !!course[index].followUp")
                         page.locator('#skip').click()
                         assert page.evaluate("""()=>{
                           const sheet=course[index].sheet;
@@ -231,17 +232,44 @@ def main():
                             return report;
                         }''')
                         assert result[0],result
-                        page.locator('#orb').click()
+                        assert page.evaluate("micOn && window.__recognitions.length > 0")
+                        assert page.evaluate("!questionIntent('the music is playing') && questionIntent('Why cubic units?')")
                         page.evaluate("""()=>{const result=[{transcript:'Why cubic units?'}];result.isFinal=true;window.__recognitions.at(-1).onresult({resultIndex:0,results:[result]})}""")
                         page.locator('#orb[data-mode="Speaking"]').wait_for()
                         assert 'Multiply the three' in page.evaluate('window.__utterance.text')
                         page.locator('#orb').click()
+                        with page.expect_request(lambda r: r.url.endswith('/api/lesson/respond') and r.post_data_json['intent']=='reexplain'):
+                            page.locator('#back-part').click()
                         assert not page.locator('#transcript').count()
                         page.locator('#contents').click()
                         assert page.locator('#entries button').count()>10
                         page.locator('#dismiss').click()
                         assert profile.get_history(sid=sid)==before
                         assert profile.get_lesson_activity(sid=sid)
+                        for slug,scene in [('fluid_flow','flow'),('hookes_law','loadLab')]:
+                            page.goto(base+'/lesson/physics/'+slug)
+                            page.locator('#studio:not(.preparing)').wait_for()
+                            assert page.evaluate("course[0].text.includes('welcome') && course.at(-1).section==='closing'")
+                            page.locator('#contents').click()
+                            page.screenshot(path=f'/workspace/work/outline-{width}.png')
+                            page.locator('#find-section').fill('Simulation')
+                            page.locator('#entries button:visible').first.click()
+                            page.locator('.experiment input').wait_for()
+                            assert page.evaluate("shown.scene.id") == scene
+                            change=20 if scene=='flow' else 200
+                            track='.experiment circle' if scene=='flow' else '.experiment polyline'
+                            old=page.locator(track).first.evaluate("el=>el.outerHTML")
+                            page.locator('.experiment input').evaluate("(el,x)=>{el.value=x;el.dispatchEvent(new Event('input'))}",change)
+                            page.wait_for_timeout(320)
+                            assert page.locator(track).first.evaluate("el=>el.outerHTML") != old
+                            assert page.evaluate("shown.saved.speed===1" if scene=='flow' else "shown.saved.extension===.08")
+                            page.screenshot(path=f'/workspace/work/{scene}-{width}.png')
+                            page.evaluate("afterPart(course[index])")
+                            assert page.evaluate("waiting.kind==='explore' && byId('prompt').innerText.length>20")
+                            page.locator('#skip').click()
+                            page.evaluate("jump(course.findIndex(b=>b.scene?.experiment))")
+                            page.locator('#skip-lab').click()
+                            assert not page.locator('.experiment').count()
                         # Calculator and real image submission from the pointer pad.
                         page.goto(base+'/exam/physics/pressure');page.locator('.answer-canvas').wait_for()
                         page.locator('.exam-calculator summary').click();page.locator('.calc-expression').fill('12 × sin(30)');page.locator('.calc-expression').press('Enter')

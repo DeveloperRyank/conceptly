@@ -23,7 +23,7 @@ let course = [],
   noticeTimer;
 const log = [],
   recent = [],
-  boundaries = new Set();
+  asked = new Set();
 function notify(text) {
   clearTimeout(noticeTimer);
   byId("notice").textContent = cleanInk(text);
@@ -191,7 +191,11 @@ function renderInk(p) {
   drawBoard?.(inkProgress);
   // The hidden board has its final layout. Reveal it in the same paint as
   // the first ink, even when speech is buffering.
-  if (shown && inkProgress > 0 && byId("studio").classList.contains("preparing"))
+  if (
+    shown &&
+    inkProgress > 0 &&
+    byId("studio").classList.contains("preparing")
+  )
     byId("studio").classList.remove("preparing");
   if (inkProgress === 1) drawBoard = null;
 }
@@ -227,6 +231,14 @@ function paint(b) {
   drawBoard = remeasureInk = null;
   if (byId("heading").textContent !== b.title)
     byId("heading").textContent = b.title;
+  byId("skip-lab")?.remove();
+  if (b.scene) {
+    const skip = document.createElement("button");
+    skip.id = "skip-lab";
+    skip.textContent = "Skip simulation";
+    skip.onclick = () => jump(index + 1);
+    byId("working").after(skip);
+  }
   const marks = byId("milestones"),
     sections = [...new Set(course.map((c) => c.sheet))],
     position = sections.indexOf(b.sheet);
@@ -276,7 +288,10 @@ function paint(b) {
   let diagram;
   try {
     diagram = illustration(byId("illustration"), b, (state, user) => {
+      b.baseline ??= state;
       b.saved = state;
+      if (waiting?.kind === "explore" && waiting.b === b)
+        promptLine.textContent = experimentHint(b);
       if (user) {
         renderInk(1);
         b.lastInteraction = Date.now();
@@ -289,7 +304,7 @@ function paint(b) {
     notify("This diagram could not load. The explanation will continue.");
   }
   fitBoard();
-  if (b.scene) diagram = sceneInk(byId("illustration"));
+  if (b.scene && !b.scene.experiment) diagram = sceneInk(byId("illustration"));
   if (b.scene && !b.lines.length) {
     const clue = document.createElement("span");
     clue.className = "scene-instruction";
@@ -405,9 +420,34 @@ function speakLine(text, after, beat = null) {
     },
     duration * 2 + 8000,
   );
-  Voice.setRate(slow ? 0.9 : 1.09);
-  Voice.speak(spokenMath(text), end);
+  Voice.setRate(slow ? 0.9 : 1.03);
+  spokenLine = spokenMath(text);
+  Voice.speak(spokenLine, end, !beat);
   if (beat) followVoice(beat, duration);
+}
+// Start one check while teaching its section. The prepared local prompt is
+// always available, including on a cold provider or a jump to the last beat.
+function prepareCheck(b) {
+  const end = b.sheet.checkpoint;
+  if (!end || asked.has(end) || end.predictionAsked) return;
+  asked.add(end);
+  Voice.preload(spokenMath(end.followUp));
+  post("respond", {
+    intent: "boundary",
+    step: end.text,
+    predict: !!end.predict,
+    concept: end.concept,
+    working: end.lines.map((l) => l.text),
+  })
+    .then(async (response) => {
+      if (!response.ok || end.predictionAsked) return;
+      const data = await readJSON(response);
+      if (data.say && data.question_id && !end.predictionAsked) {
+        end.prepared = data;
+        Voice.preload(spokenMath(data.say));
+      }
+    })
+    .catch(() => {});
 }
 function playPart() {
   halt();
@@ -418,6 +458,7 @@ function playPart() {
   }
   const b = course[index];
   paint(b);
+  prepareCheck(b);
   const next = b.chunks[chunk + 1] || course[index + 1]?.chunks[0];
   if (next) Voice.preload(spokenMath(next));
   const ahead =
@@ -496,7 +537,7 @@ check.onsubmit = (e) => {
   if (value && waiting && !check.hidden) askTutor(value, "speech", waiting.b);
 };
 function afterPart(b) {
-  if (b.predict && !b.predictionAsked) {
+  if (b.followUp && !b.predictionAsked) {
     b.predictionAsked = true;
     askTutor("", "boundary", b);
     return;
@@ -506,7 +547,8 @@ function afterPart(b) {
     return;
   }
   if (b.scene) {
-    hold(b, "", "explore");
+    byId("skip-lab")?.remove();
+    hold(b, experimentHint(b), "explore");
     return;
   }
   if (index === course.length - 1) {
@@ -519,18 +561,6 @@ function afterPart(b) {
         : "Lesson complete.",
     );
     return;
-  }
-  if (
-    b.sheet !== course[index + 1].sheet &&
-    !b.section &&
-    !/objectives|goals|introduction/i.test(b.title) &&
-    !boundaries.has(b.sheet)
-  ) {
-    boundaries.add(b.sheet);
-    if (boundaries.size === 2 || boundaries.size === 5) {
-      askTutor("", "boundary", b);
-      return;
-    }
   }
   index++;
   chunk = 0;
@@ -570,6 +600,14 @@ async function askTutor(text, intent, b = course[index]) {
     return;
   }
   if (/^go back[.!?]?$/i.test(text)) return jump(Math.max(0, index - 1));
+  if (intent === "boundary" && b.followUp) {
+    halt();
+    const prompt = cleanInk(b.prepared?.say || b.followUp);
+    questionId = b.prepared?.question_id || null;
+    hold(b, prompt, questionId ? "question" : "reflection");
+    speakLine(prompt, () => {});
+    return;
+  }
   const pending = waiting;
   const originalPrompt = pending?.original || promptLine.textContent;
   const answering =
@@ -578,6 +616,15 @@ async function askTutor(text, intent, b = course[index]) {
   const id = epoch;
   tutorRequest = id;
   mode("Thinking");
+  const thinking = setTimeout(() => {
+    if (id === epoch && tutorRequest === id) {
+      byId("mode").textContent = "Thinking of an answer";
+      if (intent !== "boundary") {
+        spokenLine = "I'm thinking that through.";
+        Voice.speak(spokenLine, () => {}, true);
+      }
+    }
+  }, 2000);
   if (answering) {
     answer.value = text;
     setChecking(true);
@@ -590,7 +637,8 @@ async function askTutor(text, intent, b = course[index]) {
     const response = await post("respond", {
       intent,
       question_id: questionId,
-      reflection: answering && pending.kind === "reflection" ? originalPrompt : null,
+      reflection:
+        answering && pending.kind !== "challenge" ? originalPrompt : null,
       step: b.text || b.chunks.join(" "),
       predict: Boolean(b.predict && intent === "boundary"),
       concept: b.concept,
@@ -605,6 +653,7 @@ async function askTutor(text, intent, b = course[index]) {
       working: b.lines.map((l) => l.text),
     });
     const data = await readJSON(response);
+    clearTimeout(thinking);
     if (id !== epoch) return;
     tutorRequest = null;
     if (answering && typeof data.graded === "boolean") {
@@ -619,13 +668,19 @@ async function askTutor(text, intent, b = course[index]) {
     const asking = data.move === "ask_open" || intent === "boundary";
     if (asking) hold(b, reply, "question");
     else if (answering) {
-      hold(b, reply, data.graded === true ? "explore" : pending.kind, originalPrompt);
+      hold(
+        b,
+        reply,
+        data.graded === true ? "explore" : pending.kind,
+        originalPrompt,
+      );
       if (data.graded !== true) {
         byId("submit-answer").textContent = "Retry";
         if (pending.kind !== "challenge") byId("skip").textContent = "Continue";
       }
-    } else if (Voice.isBlocked() || !Voice.available()) notify(reply);
-    const parts = sentenceParts(reply);
+    } else notify(reply);
+    const parts = reply.length < 380 ? [reply] : sentenceParts(reply);
+    if (parts[1]) Voice.preload(spokenMath(parts[1]));
     function respond() {
       if (parts.length) {
         speakLine(parts.shift(), respond);
@@ -636,13 +691,16 @@ async function askTutor(text, intent, b = course[index]) {
         if (data.graded === true && !Voice.isBlocked() && Voice.available())
           continueLesson();
       } else if (pending) hold(b, originalPrompt, pending.kind);
+      else if (!paused && intent === "reexplain") afterPart(b);
       else if (!paused) playPart();
       else pauseState();
     }
     respond();
   } catch (e) {
+    clearTimeout(thinking);
     if (id !== epoch) return;
     tutorRequest = null;
+    Voice.cancel();
     mode(micOn ? "Listening" : "Ready");
     if (intent === "boundary") {
       hold(
@@ -655,9 +713,16 @@ async function askTutor(text, intent, b = course[index]) {
     } else {
       const reason = ["TimeoutError", "AbortError"].includes(e.name)
         ? "Feedback took too long."
-        : e instanceof TypeError ? "Could not reach the tutor." : e.message;
+        : e instanceof TypeError
+          ? "Could not reach the tutor."
+          : e.message;
       if (answering) {
-        hold(b, originalPrompt + " " + reason + " Retry or continue.", pending.kind, originalPrompt);
+        hold(
+          b,
+          originalPrompt + " " + reason + " Retry or continue.",
+          pending.kind,
+          originalPrompt,
+        );
         byId("submit-answer").textContent = "Retry";
         if (pending.kind !== "challenge") byId("skip").textContent = "Continue";
         return;
@@ -671,13 +736,48 @@ async function askTutor(text, intent, b = course[index]) {
 function openDrawer() {
   byId("drawer-title").textContent = "Lesson outline";
   const entries = byId("entries");
+  const find = byId("find-section");
+  find.value = "";
+  find.oninput = () => {
+    for (const btn of entries.children)
+      btn.hidden = !btn.textContent
+        .toLowerCase()
+        .includes(find.value.trim().toLowerCase());
+  };
   entries.replaceChildren();
-  course.forEach((b, i) => {
-    if (i && b.sheet === course[i - 1].sheet) return;
+  const groups = [];
+  for (const [i, b] of course.entries()) {
+    const title =
+      b.section === "welcome" ? "Welcome" : b.title.replace(/^Review · /, "");
+    const previous = groups.at(-1);
+    if (
+      previous &&
+      (previous.sheet === b.sheet ||
+        (reviewing && previous.title === title && !b.scene))
+    ) {
+      previous.active ||= index === i;
+      if (b.scene) previous.sceneIndex = i;
+      continue;
+    }
+    groups.push({
+      title,
+      sheet: b.sheet,
+      active: index === i,
+      start: i,
+      sceneIndex: b.scene ? i : null,
+    });
+  }
+  groups.forEach((g, i) => {
     const btn = document.createElement("button");
-    btn.textContent = b.title;
-    btn.setAttribute("aria-current", String(b.sheet === course[index].sheet));
-    btn.onclick = () => jump(i);
+    const number = document.createElement("span");
+    number.className = "section-number";
+    number.textContent = String(i + 1).padStart(2, "0");
+    btn.append(
+      number,
+      (g.sceneIndex !== null ? "Simulation · " : "") + g.title,
+    );
+    btn.setAttribute("aria-current", String(g.active));
+    btn.onclick = () => jump(g.sceneIndex ?? g.start);
     entries.append(btn);
   });
   drawer.showModal();
@@ -700,12 +800,12 @@ byId("query").onsubmit = (e) => {
   input.value = "";
   askTutor(text, "speech");
 };
-byId("back-part").onclick = () => jump(index);
+byId("back-part").onclick = () => askTutor("", "reexplain");
 byId("simplify").onclick = () => askTutor("", "simplify");
 byId("slower").onclick = (e) => {
   slow = !slow;
   e.currentTarget.setAttribute("aria-pressed", String(slow));
-  Voice.setRate(slow ? 0.9 : 1.09);
+  Voice.setRate(slow ? 0.9 : 1.03);
 };
 byId("freeze").onclick = () => {
   if (!course.length || tutorRequest !== null) return;
@@ -757,7 +857,14 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("pointerdown", () => {
   audioReady();
-  if (Voice.isBlocked() && !paused && !waiting && course.length) playPart();
+  if (
+    tutorRequest === null &&
+    Voice.isBlocked() &&
+    !paused &&
+    !waiting &&
+    course.length
+  )
+    playPart();
 });
 document.querySelectorAll("#studio .orb-key").forEach((key) =>
   key.addEventListener("click", () => {
@@ -769,21 +876,17 @@ document.querySelectorAll("#studio .orb-key").forEach((key) =>
       ],
       { duration: 300 },
     );
-    if (key.id === "back-part")
-      key
-        .querySelector("svg")
-        ?.animate(
-          [{ transform: "rotate(-300deg)" }, { transform: "rotate(0deg)" }],
-          { duration: 420 },
-        );
   }),
 );
 function load(data) {
-  course = prepareCourse(data, SUBJECT, TOPIC);
+  course = planLesson(prepareCourse(data, SUBJECT, TOPIC), REVIEW_TITLE);
+  for (const beat of course) if (beat.followUp) beat.sheet.checkpoint = beat;
   if (!course.length) throw Error("This lesson has no playable steps.");
   if (!reviewing) cacheWrite(keyLesson, data);
   recordActivity(false);
   playPart();
+  startConversation();
+  Voice.preload("I'm thinking that through.");
 }
 function failed(message) {
   const old = cacheRead(keyLesson);
@@ -835,13 +938,16 @@ function openReview(message, pending = false) {
       continue;
     }
     for (const sentence of text.split(/(?<=[.!?])\s+/)) {
-      steps.push({ narration: sentence, title: "Review · " + title,
-        actions: [{ op: "write", text: sentence }] });
+      steps.push({
+        narration: sentence,
+        title: "Review · " + title,
+        actions: [{ op: "write", text: sentence }],
+      });
     }
   }
   if (!steps.length && !PRACTICE.length) return failed(message);
   reviewing = true;
-  load({title: REVIEW_TITLE, steps});
+  load({ title: REVIEW_TITLE, steps });
   const actions = document.querySelector(".drawer-actions");
   if (pending) {
     const link = document.createElement("a");
@@ -851,37 +957,49 @@ function openReview(message, pending = false) {
   } else {
     actions.append(retryButton("Retry full lesson"));
   }
-  notify(message + " Opening a topic review. Check the full lesson in the menu.");
+  notify(
+    message + " Opening a topic review. Check the full lesson in the menu.",
+  );
 }
 
 async function requestLesson(expired) {
   while (!expired()) {
-    const status = await readJSON(await fetch(endpoint + "/status", {cache:"no-store"}));
+    const status = await readJSON(
+      await fetch(endpoint + "/status", { cache: "no-store" }),
+    );
     if (status.status === "ready") {
       if (expired()) return;
       return (await readJSON(await fetch(endpoint + "/data"))).lesson;
     }
     if (status.error) throw Error(status.error);
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
   }
 }
 
 async function boot() {
-  let deadline, expired = false;
+  let deadline,
+    expired = false;
   try {
     if (INITIAL_STATUS === "ready")
       return load(JSON.parse(byId("lesson-data").textContent));
     if (INITIAL_STATUS === "error") return openReview(INITIAL_ERROR);
     mode("Thinking");
-    const timeout = new Promise(resolve => {
-      deadline = setTimeout(() => { expired = true; resolve(null); }, 12000);
+    const timeout = new Promise((resolve) => {
+      deadline = setTimeout(() => {
+        expired = true;
+        resolve(null);
+      }, 12000);
     });
     const data = await Promise.race([requestLesson(() => expired), timeout]);
     if (data) return load(data);
     openReview("The full lesson is still preparing.", true);
   } catch (e) {
     if (reviewing || course.length) return failed(e.message);
-    try { openReview(e.message); } catch (err) { failed(err.message); }
+    try {
+      openReview(e.message);
+    } catch (err) {
+      failed(err.message);
+    }
   } finally {
     clearTimeout(deadline);
   }

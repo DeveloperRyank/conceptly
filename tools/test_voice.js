@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 (async () => {
   let pending = null, clip = null;
   const sandbox = {
-    window: {}, SERVER_TTS: true, performance: {now: () => 1000},
+    window: {}, AbortSignal, SERVER_TTS: true, performance: {now: () => 1000},
     setTimeout: () => {}, csrfHeaders: x=>x,
     URL: {createObjectURL: ()=>'blob:fixture',revokeObjectURL:()=>{}},
     fetch: () => new Promise(resolve=> { pending=resolve; }),

@@ -1341,13 +1341,17 @@ about the current step. When predict is true, use the actual problem and working
 which operation comes next and why. Avoid asking for a fact already visible on the board. Do not reveal the answer. For errors, identify the particular
 misconception and give one hint to try again. For correct answers, explain briefly why.
 When grading a prior question use move continue. Only use a concept tag supported by the question.
-On simplify give a simpler explanation. Answer questions directly. Only grade if speech
+On simplify give a simpler explanation. On reexplain use a DIFFERENT approach, a concrete everyday analogy or a fresh worked example, then connect it to the current step. Do not recite it again. For a question, lead with the answer then explain why in conversational language. Only grade if speech
 clearly answers the prior open question, otherwise correct MUST be null. Never grade requests."""
     try:
         payload = json.dumps(dict(topic=topic,subject=subject,context=json.dumps(context)[:4500],
                                    allowed=sorted(valid),mastery=evidence,prior=question.get("ask"),reference=question.get("reference"),speech=speech))
         try:
-            reply = llm.extract_json(llm.chat(system, payload, json_mode=True, max_tokens=450, deadline=time.time()+18))
+            if data.get("intent") == "boundary":
+                reply = llm.extract_json(llm.chat(system, payload, json_mode=True, max_tokens=360,
+                                                  deadline=time.time()+18))
+            else:
+                reply = llm.live_reply(system, payload)
             say = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27bf\ufe0f\u200d]", "",
                          str(reply.get("say") or "")).strip()[:750]
             move = reply.get("move")

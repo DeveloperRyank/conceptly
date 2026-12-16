@@ -16,6 +16,22 @@ class Ultra(unittest.TestCase):
         self.choice = {"finish_reason":"stop", "message":{"content":'{"ok":true}'}}
         self.post.return_value.json.return_value = {"choices":[self.choice]}
 
+    def test_live_reply_primary(self):
+        self.choice["message"]["content"]='{"say":"Try halving the area.","move":"continue"}'
+        self.assertEqual(llm.live_reply("question","test")["move"], "continue")
+        self.gemini.assert_not_called()
+
+    def test_live_reply_slow_primary(self):
+        import threading
+        release=threading.Event()
+        self.gemini.return_value='{"say":"Check the units.","move":"continue"}'
+        with patch.object(llm, "_ultra", side_effect=lambda *args: release.wait(6)):
+            try:
+                self.assertEqual(llm.live_reply("question","test")["say"], "Check the units.")
+                self.gemini.assert_called_once()
+            finally:
+                release.set()
+
     def test_primary(self):
         self.assertTrue(llm.chat_json("mark", "attempt")["ok"])
         body = self.post.call_args.kwargs["json"]

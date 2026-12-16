@@ -840,3 +840,39 @@ body.page-lesson {
 #studio #working:has([data-problem]) { gap: .48em; }
 #studio #paper:has([data-problem]) { padding-top: clamp(10px, 4vh, 40px); }
 #studio #working .ink-line[data-writing] { color: #fff7ee; }
+
+#studio #drawer,#studio #drawer :is(button,a,input,h2) {color:#f6f3ee}
+#studio #drawer-title {font:600 26px "Bricolage Grotesque",sans-serif}
+#studio #find-section {width:100%;background:#0b1730;border:1px solid #ffffff38;border-radius:12px;padding:10px 14px;font:inherit}
+#studio #drawer input::placeholder {color:#c8d3e5}
+#studio #entries button {display:flex;align-items:center;gap:14px;font:500 16px/1.4 "DM Sans",sans-serif}
+#studio #entries button[hidden] {display:none}
+#studio #entries .section-number {font-variant-numeric:tabular-nums;color:#b9cbdf;font-size:14px}
+#studio #entries button[aria-current=true] {background:#ff796c1c;border-left:3px solid #ff796c}
+#studio #entries button[aria-current=true] .section-number {color:#ff978d}
+#studio #back-part {aspect-ratio:auto;width:auto;height:42px;border-radius:24px;padding:0 12px;font:600 14px "DM Sans";white-space:nowrap}
+#studio #illustration.experiment {grid-template-rows:minmax(0,1fr) auto auto;text-align:center;gap:7px}
+#studio .lab-controls,#studio .lab-controls label {display:flex;align-items:center;justify-content:center;gap:10px}
+#studio .lab-controls input {width:clamp(80px,24vw,220px);accent-color:#ff796c}
+#studio .lab-controls button,#studio .drawer-actions :is(a,button) {padding:8px 12px;background:#ffffff0d;border:1px solid #ffffff38;border-radius:20px;color:#f6f3ee}
+#studio .lab-controls button {font-size:20px;line-height:1}
+#studio .experiment output {font-size:15px;color:#a6e7ed;font-variant-numeric:tabular-nums}
+#studio #illustration.experiment svg {stroke:#f6f3ee;stroke-width:2;fill:none}
+#studio #illustration.experiment svg text {font:24px "DM Sans";fill:#f6f3ee;text-anchor:middle;stroke:none}
+#studio #illustration.experiment .weight text {font-size:20px}
+#studio #skip-lab {padding:8px 14px;border:1px solid #ffffff38;border-radius:20px;background:#142744;color:#f6f3ee;align-self:center}
+@media(max-width:480px){
+  #studio #dock {gap:2vw}
+  #studio #back-part {font-size:13px;padding:0 8px}
+  #studio #illustration.experiment svg text {font-size:28px}
+  #studio .lab-controls {font-size:14px}
+  #studio .drawer-actions {gap:4px;flex-wrap:wrap}
+}
+#studio #mode {white-space:nowrap;width:max-content;left:50%;transform:translateX(-50%)}
+
+#studio #drawer #query input {background:#0b1730;color:#f6f3ee;border:1px solid #ffffff38;padding:12px 14px;border-radius:12px;box-shadow:none;font:16px "DM Sans"}
+#studio #drawer #query button {background:#ff796c;color:#0b1730;border:none;padding:11px 18px;border-radius:22px;font:600 16px "DM Sans"}
+#studio #drawer #query {gap:10px;margin-bottom:0}
+#studio #find-section {position:sticky;top:0;z-index:2}
+#studio #entries {padding-bottom:12px}
+#studio #entries button {scroll-margin-block:64px}

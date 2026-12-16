@@ -19,7 +19,7 @@ function mode(value) {
 function audioReady() {
   if (!window.AudioContext) return;
   ctx ??= new AudioContext();
-  ctx.resume().catch(() => {});
+  if (navigator.userActivation?.hasBeenActive) ctx.resume().catch(() => {});
 }
 window.observeNarration = (el) => {
   if (ctx?.state !== "running") return;
@@ -61,16 +61,10 @@ function browserListen(id) {
   rec.lang = "en-KE";
   rec.continuous = true;
   rec.interimResults = true;
-  rec.onspeechstart = () => {
-    if (id === turn && (echo || Voice.isDone())) interrupt();
-  };
   rec.onresult = (e) => {
-    if (id !== turn || (!echo && !Voice.isDone())) return;
+    if (id !== turn) return;
     const result = e.results[e.resultIndex];
-    const text = cleanInk(result[0].transcript);
-    if (!text) return;
-    interrupt();
-    if (result.isFinal) askTutor(text, "speech");
+    if (result.isFinal) hearSpeech(result[0].transcript, result[0].confidence);
   };
   rec.onerror = (e) => {
     if (id === turn && !["aborted", "no-speech"].includes(e.error)) {
@@ -91,7 +85,6 @@ async function capture(id) {
   r.ondataavailable = async (e) => {
     if (id !== turn) return;
     try {
-      mode("Thinking");
       const res = await fetch("/api/lesson/listen", {
         method: "POST",
         headers: csrfHeaders({ "Content-Type": "audio/webm" }),
@@ -100,7 +93,7 @@ async function capture(id) {
       });
       const data = await readJSON(res);
       if (!res.ok || !data.text) throw Error();
-      if (id === turn) askTutor(cleanInk(data.text), "speech");
+      if (id === turn) hearSpeech(data.text);
     } catch {
       if (id === turn) {
         notify(
@@ -111,13 +104,15 @@ async function capture(id) {
     }
   };
   r.start();
-  interrupt();
 }
-orb.onclick = async () => {
-  if (micOn) {
-    endMic();
-    return;
-  }
+let optedOut = false;
+orb.onclick = () => {
+  optedOut = micOn;
+  if (micOn) endMic();
+  else startConversation();
+};
+async function startConversation() {
+  if (micOn || optedOut || document.hidden) return;
   audioReady();
   const id = ++turn;
   micOn = true;
@@ -139,13 +134,15 @@ orb.onclick = async () => {
       }
     }
     if (
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition ||
       !WHISPER ||
       !inputMeter ||
       !window.MediaRecorder?.isTypeSupported("audio/webm")
     )
       browserListen(id);
-    if (!echo) interrupt();
-    mode("Listening");
+    if (id !== turn || !micOn) return;
+    if (Voice.isDone()) mode("Listening");
     monitorTimer = setInterval(monitor, 17);
   } catch {
     if (id === turn) {
@@ -155,7 +152,7 @@ orb.onclick = async () => {
       );
     }
   }
-};
+}
 let monitorTimer;
 let loud = 0,
   quiet = 0;
@@ -184,8 +181,65 @@ function monitor() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && micOn) endMic();
+  else if (!document.hidden && course.length) startConversation();
 });
 window.addEventListener("pagehide", () => {
   endMic();
   Voice.cancel();
 });
+
+// Wait for a complete utterance. Noise levels and interim transcripts never
+// pause the board. Filter the tutor's own words before routing student speech.
+let lastHeard = "",
+  lastHeardAt = 0,
+  spokenLine = "";
+function hearSpeech(raw, confidence) {
+  if (
+    !micOn ||
+    document.hidden ||
+    drawer.open ||
+    !course.length ||
+    tutorRequest !== null
+  )
+    return;
+  const text = cleanInk(raw);
+  const normalize = (s) =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const words = normalize(text);
+  if (!words || (confidence > 0 && confidence < 0.55)) return;
+  if (words === lastHeard && performance.now() - lastHeardAt < 1800) return;
+  if (
+    !Voice.isDone() &&
+    (normalize(spokenLine).includes(words) ||
+      words
+        .split(" ")
+        .filter((w) => normalize(spokenLine).split(" ").includes(w)).length /
+        words.split(" ").length >
+        0.82)
+  )
+    return;
+  const answering = waiting && waiting.kind !== "explore";
+  if (!answering && !questionIntent(text)) return;
+  if (
+    answering &&
+    /^(music|applause|noise|laughter|coughing|silence|inaudible)$/.test(words)
+  )
+    return;
+  lastHeard = words;
+  lastHeardAt = performance.now();
+  askTutor(text, "speech");
+}
+function questionIntent(text) {
+  const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
+  if (words.length < 2 && !text.endsWith("?")) return false;
+  const features = new Set(words);
+  for (let i = 1; i < words.length; i++)
+    features.add(words[i - 1] + " " + words[i]);
+  let score = intentBias + (/\?$/.test(text) ? 1.8 : 0);
+  for (const word of features)
+    if (Object.hasOwn(intentWeights, word)) score += intentWeights[word];
+  return score > 0.4;
+}

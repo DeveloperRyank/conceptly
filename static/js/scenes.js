@@ -286,6 +286,14 @@ function mountScene(host, scene, params, report) {
         : scene.render(x),
       [cx, cy] = Object.values(data.anchors)[0];
     svg.firstChild.innerHTML = data.svg;
+    if (scene.id === "plot_physics_uniform_circular_motion") {
+      const group = svg.querySelector(".orbit");
+      if (x && group) {
+        group.style.transformOrigin = "360px 149px";
+        group.animate([{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],
+          {duration:4000*Math.PI/x,iterations:Infinity});
+      }
+    }
     mesh?.(x);
     grip.setAttribute("transform", `translate(${cx} ${cy})`);
     for (const [k, v] of Object.entries({

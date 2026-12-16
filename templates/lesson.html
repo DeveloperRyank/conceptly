@@ -6,7 +6,7 @@
 {% endmacro %}
 {% block content %}
 <link rel="stylesheet" href="/static/vendor/katex.min.css">
-<link rel="stylesheet" href="/static/css/studio.css?v=motion8">
+<link rel="stylesheet" href="/static/css/studio.css?v=studio9">
 <section id="studio" class="preparing">
 {% include "_lesson_loader.html" %}
 <header><a class="wordmark" href="{{ url_for('subject',subject=subject) }}">Conceptly</a><h1>{{ name }}</h1>
@@ -24,7 +24,7 @@
 </article>
 
 <div id="dock">
-{{ key('back-part','restart','Replay this part') }}
+<button type="button" class="orb-key" id="back-part" title="Explain with another example">Re-explain</button>
 {{ key('simplify','text-align-left','Explain more simply') }}
 <button type="button" id="orb" aria-label="Toggle hands-free conversation" aria-pressed="false" title="Toggle hands-free conversation"><canvas width="160" aria-hidden="true"></canvas><span id="mode">Ready</span></button>
 {{ key('slower','gauge','Slower narration') }}
@@ -34,7 +34,7 @@
 <div class="drawer-head"><h2 id="drawer-title"></h2>{{ key('dismiss','x','Close drawer') }}</div>
 <div class="drawer-actions"><button id="expand">Fullscreen</button>
 {% if practicable %}<a href="{{ url_for('exam',subject=subject,topic=topic) }}">Practice</a>{% endif %}</div>
-<div id="entries"></div>
+<input id="find-section" type="search" aria-label="Find a section" placeholder="Find a section"><div id="entries"></div>
 <form id="query"><input maxlength="600" aria-label="Question" placeholder="Ask about this step"><button>Ask</button></form>
 </dialog>
 </section>
@@ -59,7 +59,7 @@
 <script src="/static/vendor/katex.min.js"></script>
 <script src="/static/vendor/mhchem.min.js"></script>
 {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
-{% for file in ['diagrams','whiteboard','voice','scenes','labs','course','conversation','lesson'] %}
-<script src="/static/js/{{ file }}.js?v=motion8"></script>
+{% for file in ['diagrams','whiteboard','voice','scenes','labs','experiments','course','question-intent','conversation','lesson'] %}
+<script src="/static/js/{{ file }}.js?v=studio9"></script>
 {% endfor %}
 {% endblock %}

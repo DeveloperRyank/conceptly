@@ -100,9 +100,9 @@ window.Voice = (function () {
       const best = choices.sort((a,b) => rank(b)-rank(a))[0];
       if (best) u.voice = best;
       u.lang = best?.lang || "en-US";
-      u.pitch = 1.0;
+      u.pitch = /\?$/.test(text) ? 1.04 : 1.0;
     }
-    u.rate = rate;
+    u.rate = rate * (/\?$/.test(text) ? .96 : 1);
     lineLength = text.length;
     u.onstart = () => { if (tk === token) { blocked = false; started = true; speechStart = performance.now(); if (paused) speechSynthesis.pause(); } };
     u.onboundary = (e) => { if (tk === token && e.charIndex >= 0) wordProgress = Math.max(wordProgress, e.charIndex / lineLength); };
@@ -164,7 +164,15 @@ window.Voice = (function () {
     }
   }
 
-  async function serverSpeak(text, tk, onEnd) {
+  async function serverSpeak(text, tk, onEnd, live) {
+    // A prepared clip plays immediately. Give uncached live replies a short
+    // head start, then use device speech while the neural clip warms.
+    if (live && hasBrowser() && !clips.has(text)) {
+      preload(text);
+      await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,700))]);
+      if (tk!==token) return;
+      if (!clips.has(text)) { browserSpeak(text,tk,onEnd); return; }
+    }
     if(preloading.has(text)){
       await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,space ? 8500 : 850))]);
       if(tk!==token)return;
@@ -197,14 +205,14 @@ window.Voice = (function () {
     }
   }
 
-  function speak(text, onEnd) {
+  function speak(text, onEnd, live=false) {
     if (!text) { done = true; speechPath = null; if (onEnd) onEnd(); return; }
     const tk = ++token;
     stopAudio();
     if (hasBrowser() && speechSynthesis.speaking) speechSynthesis.cancel();
     done = false;
     beginLine();
-    if (useServer() && Date.now() >= serverDownUntil) serverSpeak(text, tk, onEnd);
+    if (useServer() && Date.now() >= serverDownUntil) serverSpeak(text, tk, onEnd, live);
     else browserSpeak(text, tk, onEnd);
   }
 
