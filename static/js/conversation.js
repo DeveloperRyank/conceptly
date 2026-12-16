@@ -193,6 +193,13 @@ window.addEventListener("pagehide", () => {
 let lastHeard = "",
   lastHeardAt = 0,
   spokenLine = "";
+const recentlySpoken = [];
+function rememberNarration(line) {
+  if (spokenLine)
+    recentlySpoken.unshift({ line: spokenLine, at: performance.now() });
+  recentlySpoken.length = Math.min(3, recentlySpoken.length);
+  spokenLine = line;
+}
 function hearSpeech(raw, confidence) {
   if (
     !micOn ||
@@ -211,14 +218,23 @@ function hearSpeech(raw, confidence) {
   const words = normalize(text);
   if (!words || (confidence > 0 && confidence < 0.55)) return;
   if (words === lastHeard && performance.now() - lastHeardAt < 1800) return;
+  // Recognition can deliver the teacher's last sentence after the next
+  // line has started. Do not turn that echo into a new question.
+  const tokens = words.split(" ");
+  const echoes = recentlySpoken
+    .filter((r) => performance.now() - r.at < 3000)
+    .map((r) => r.line);
+  if (!Voice.isDone() || tokens.length >= 4) echoes.push(spokenLine);
   if (
-    !Voice.isDone() &&
-    (normalize(spokenLine).includes(words) ||
-      words
-        .split(" ")
-        .filter((w) => normalize(spokenLine).split(" ").includes(w)).length /
-        words.split(" ").length >
-        0.82)
+    echoes.some((line) => {
+      const source = normalize(line);
+      if (tokens.length < 3) return source === words;
+      const vocabulary = new Set(source.split(" "));
+      return (
+        source.includes(words) ||
+        tokens.filter((w) => vocabulary.has(w)).length / tokens.length > 0.86
+      );
+    })
   )
     return;
   const answering = waiting && waiting.kind !== "explore";

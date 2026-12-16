@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
   let pending = null, clip = null;
   const sandbox = {
     window: {}, AbortSignal, SERVER_TTS: true, performance: {now: () => 1000},
-    setTimeout: () => {}, csrfHeaders: x=>x,
+    setTimeout: () => {},clearTimeout: () => {}, csrfHeaders: x=>x,
     URL: {createObjectURL: ()=>'blob:fixture',revokeObjectURL:()=>{}},
     fetch: () => new Promise(resolve=> { pending=resolve; }),
     Audio: class {
@@ -20,7 +20,7 @@ const assert = require('node:assert/strict');
   voice.speak('A controlled narration line.');
   assert.equal(voice.progress(30),0,'freeze while waiting for synthesis');
   voice.pause();
-  pending({ok:true,status:200,blob:async()=>({})});
+  pending({ok:true,status:200,blob:async()=>({size:100,type:"audio/wav"})});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(clip.played,false,'pausing pending synthesis must also prevent late playback');
   voice.resume();assert.equal(clip.played,true);
@@ -30,5 +30,33 @@ const assert = require('node:assert/strict');
   voice.pause();assert.equal(clip.played,false);assert.equal(voice.progress(30),.25);
   voice.resume();clip.currentTime=8;clip.onended();assert.equal(voice.isDone(),true);assert.equal(voice.progress(30),1);
   voice.cancel();assert.equal(voice.isDone(),true);
+  let browserCalls=0, completed=0;
+  sandbox.window.speechSynthesis={speak(){browserCalls++;}};
+  sandbox.speechSynthesis=sandbox.window.speechSynthesis;
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  voice.preload("A slow response.");
+  const firstRequest=pending;
+  voice.speak("A slow response.",()=>completed++);
+  assert.equal(pending,firstRequest);
+  pending({ok:false,status:429});
+  await flush();
+  assert(voice.isBlocked() && !voice.isDone());
+  assert.equal(completed,0);
+  voice.retry();
+  pending({ok:true,status:200,blob:async()=>({size:100,type:"audio/wav"})});
+  await flush();
+  clip.onerror();
+  assert(voice.isBlocked() && !voice.isDone());
+  voice.retry();
+  pending({ok:true,status:200,blob:async()=>({size:100,type:"audio/wav"})});
+  await flush();
+  clip.onended();
+  assert.equal(completed,1);
+  voice.speak("Stale reply.",()=>completed++);
+  voice.cancel();
+  pending({ok:true,status:200,blob:async()=>({size:100,type:"audio/wav"})});
+  await flush();
+  assert.equal(completed,1);
+  assert.equal(browserCalls,0);
   console.log('PASS audio clock: synthesis wait, pending pause, duration scaling, speed, pause/resume, completion');
 })();

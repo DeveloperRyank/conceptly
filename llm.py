@@ -72,10 +72,7 @@ API_KEY = GEMINI_API_KEY if PROVIDER == "gemini" else OR_API_KEY
 
 # (voice, text) -> finished WAV, so repeats don't re-burn the TTS quota.
 _TTS_CACHE = {}
-# Circuit breaker: when the free-tier TTS quota is spent, every step would otherwise
-# sit silent through a long retry before falling back to the browser voice. Trip the
-# breaker on quota-429 so the lesson degrades to browser speech instantly, then probe
-# again after an escalating cooldown in case the quota window resets.
+# Throttle repeat requests during a provider quota cooldown.
 _TTS_BREAKER_UNTIL = 0.0
 _TTS_QUOTA_FAILS = 0
 
@@ -480,30 +477,17 @@ KOKORO_MODEL = os.environ.get("KOKORO_MODEL_PATH", "").strip() or os.path.join(B
 KOKORO_VOICES = os.environ.get("KOKORO_VOICES_PATH", "").strip() or os.path.join(BASE_DIR, "models", "voices-v1.0.bin")
 KOKORO_WAV_DIR = os.environ.get("KOKORO_WAV_DIR", "").strip() or os.path.join(BASE_DIR, "data", "tts_cache")
 KOKORO_VOICE = (os.environ.get("KOKORO_VOICE", "") or "am_michael").strip()
-# Kokoro-82M takes 1.6-2.4x as long to generate a line of narration as it does to hear
-# it on this CPU, so a spoken step can't be synthesised on demand without dead air. A
-# request therefore waits only this long for a line that is still being generated; the
-# lesson prefetches the rest ahead of the playhead, and anything not ready in time is
-# covered by the browser's own voice (see TtsWarming).
+# A warming local narrator returns a retryable status.
 KOKORO_WAIT = float(os.environ.get("KOKORO_WAIT_SECONDS", "") or 3)
 KOKORO_WORKERS = max(1, int(os.environ.get("KOKORO_WORKERS", "") or 4))
-# The pace a lesson is spoken at, in the narrator's own units: 1.0 is how fast Kokoro reads
-# on its own, and this is deliberately below it. A student learning an idea for the first
-# time needs the sentence to arrive more slowly than a news reader would deliver it, and
-# the player's "slow / normal / fast" control then works around this middle rather than
-# having to undo a voice that was recorded too quick. Changing it re-keys the narration
-# cache below, so every line is regenerated at the new pace instead of serving old audio.
-# 0.8 is the middle the control is built around: its fastest setting (1.25x) lands back on
-# 1.0, the narrator's own reading pace, so speeding up returns to a news reader rather
-# than leaving one behind.
+# Cache keys include this speed. The player applies user speed adjustments.
 NARRATION_SPEED = max(0.5, min(1.6, float(os.environ.get("NARRATION_SPEED", "") or 1.0)))
 # The hosted fallback speaks the same pace, in the one form its API takes it.
 NARRATION_RATE = f"{round((NARRATION_SPEED - 1) * 100):+d}%"
 
 
 class TtsWarming(RuntimeError):
-    """No cached narration for this line yet — speak it with the browser voice now and
-    let the same line come back in the local narrator's voice once it's generated."""
+    """The current narrator has not finished synthesizing this line."""
 
 
 _kokoro_engine = None
@@ -649,10 +633,9 @@ def _kokoro_synth(text, voice):
 def prefetch_narration(texts):
     """Speak-ahead: generate the coming steps' audio while the student watches step 1.
 
-    Returns immediately. Narration that isn't cached by the time the playhead reaches it
-    falls back to the browser voice (see TtsWarming), so this is pure upside.
+    Only queue local clips when Kokoro is the selected narrator.
     """
-    if not _kokoro_ok():
+    if narrator() != "kokoro" or not _kokoro_ok():
         return
     for raw in texts or []:
         line = str(raw or "").strip()[:1000]  # same clamp as /api/tts, so keys match
@@ -731,18 +714,37 @@ VOICESTUDIO_VOICE = os.environ.get("VOICESTUDIO_VOICE", "default").strip()
 # The private Gradio Space accepts voice attributes through its design endpoint.
 SPACE_TOKEN = os.environ.get("CONCEPTLY_VOICE_TOKEN", "").strip()
 SPACE_HOST = "https://ryank12-conceptly-voice.hf.space"
-VOICE_PROFILE = ("Male", "Young adult", "Moderate", "American", 1.0)
+REFERENCE_LINE = "When a light ray enters glass, does it bend towards the normal or away from it?"
+_REFERENCE_FILE = os.path.join(os.path.dirname(__file__), "data", "narration", "tutor.wav")
+_reference_path = None
+_reference_lock = threading.Lock()
+
+
+def _speaker_file(http):
+    """Gradio keeps uploads by content hash. Reuse the same generated speaker."""
+    global _reference_path
+    with _reference_lock:
+        if not _reference_path:
+            with open(_REFERENCE_FILE, "rb") as wav:
+                response = http.post(SPACE_HOST + "/gradio_api/upload",
+                                     files={"files": ("tutor.wav", wav, "audio/wav")},
+                                     timeout=(5, 25), allow_redirects=False)
+            response.raise_for_status()
+            _reference_path = response.json()[0]
+        return {"path": _reference_path, "orig_name": "tutor.wav",
+                "mime_type": "audio/wav", "meta": {"_type": "gradio.FileData"}}
 
 
 def _space_synthesize(text):
+    global _reference_path
     if not SPACE_TOKEN or not 1 <= len(text) <= 450:
-        raise RuntimeError("Voice design requires a configured Space and a short line")
-    endpoint = SPACE_HOST + "/gradio_api/call/design"
+        raise RuntimeError("Reference narration requires a configured Space and a short line")
+    endpoint = SPACE_HOST + "/gradio_api/call/reference"
     headers = {"Authorization": "Bearer " + SPACE_TOKEN}
     with requests.Session() as http:
         http.headers.update(headers)
-        options = {"allow_redirects": False, "timeout": (3, 12)}
-        job = http.post(endpoint, json={"data": [text, *VOICE_PROFILE]}, **options)
+        options = {"allow_redirects": False, "timeout": (5, 28)}
+        job = http.post(endpoint, json={"data": [text, 1.0, _speaker_file(http), REFERENCE_LINE, True]}, **options)
         job.raise_for_status()
         event = job.json()["event_id"]
         with http.get(endpoint + "/" + event, stream=True, **options) as result:
@@ -761,7 +763,8 @@ def _space_synthesize(text):
                     if data.startswith(b"RIFF") and data[8:12] == b"WAVE" and len(data) <= 12000000:
                         return data, "audio/wav"
                     break
-    raise RuntimeError("Voice design did not return a WAV file")
+    _reference_path = None
+    raise RuntimeError("Reference narration did not return a WAV file")
 
 
 def _voicestudio_synthesize(text):
@@ -778,10 +781,21 @@ def _voicestudio_synthesize(text):
     return response.content,"audio/wav"
 
 
+def narrator():
+    """Configuration alone selects the speaker. A timeout never changes it."""
+    if SPACE_TOKEN:
+        return "reference"
+    if VOICESTUDIO_URL:
+        return "voicestudio"
+    if _kokoro_installed():
+        return "kokoro"
+    if TTS_PROVIDER == "gemini" and GEMINI_API_KEY:
+        return "gemini"
+    return "edge"
+
+
 def tts_available():
-    """True when a server-side narrator can actually answer right now — the page uses
-    this to decide whether the browser should even try /api/tts."""
-    return bool(SPACE_TOKEN or VOICESTUDIO_URL) or _kokoro_ok() or _edge_ok() or _gemini_tts_ok()
+    return narrator() != "edge" or _edge_ok()
 
 
 def _pcm_to_wav(pcm, rate):
@@ -828,7 +842,7 @@ def _gemini_synthesize(text, voice):
     """
     url = f"{GEMINI_BASE}/{GEMINI_TTS_MODEL}:generateContent"
     body = {
-        "contents": [{"parts": [{"text": "Read only the passage below as a warm young American male tutor at moderate pitch. Speak to one student, connect phrases smoothly, emphasize key contrasts and give questions a natural lift.\n" + text}]}],
+        "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
@@ -868,84 +882,26 @@ def _gemini_synthesize(text, voice):
     raise RuntimeError(last_error or "Gemini TTS failed")
 
 
-def synthesize(text, voice=None):
-    """Return (audio_bytes, mimetype) for `text`, trying narrators in preference order.
-
-    The local Kokoro narrator comes first whenever its models are present: cached lines
-    answer instantly and nothing here costs a request. TtsWarming means "still
-    generating" — other narrators get the chance, and if none can answer the caller
-    should let the browser voice cover this step rather than stall the lesson.
-    Each provider's output is cached so repeats don't re-fetch.
-    """
-    if SPACE_TOKEN and len(text) <= 450:
-        key = ("space", VOICE_PROFILE, text)
-        if key in _TTS_CACHE:
-            return _TTS_CACHE[key]
-        try:
-            audio = _space_synthesize(text)
-            if len(_TTS_CACHE) < 64:
-                _TTS_CACHE[key] = audio
-            return audio
-        except (requests.RequestException, ValueError, KeyError, TypeError, IndexError, RuntimeError):
-            pass  # Preserve narration during a Space cold start or quota error.
-    if VOICESTUDIO_URL:
-        key=("voicestudio",VOICESTUDIO_MODEL,VOICESTUDIO_VOICE,text)
-        if key in _TTS_CACHE:
-            return _TTS_CACHE[key]
-        try:
-            audio=_voicestudio_synthesize(text)
-            if len(_TTS_CACHE)<64:
-                _TTS_CACHE[key]=audio
-            return audio
-        except (requests.RequestException, RuntimeError):
-            pass  # Preserve audible lessons when the configured voice host is offline.
-    hosted = ("edge", "gemini") if TTS_PROVIDER == "edge" else ("gemini", "edge")
-    order = (("kokoro",) if _kokoro_ok() else ()) + hosted
-    warming = False
-    errors = []
-    for prov in order:
-        if prov == "kokoro":
-            # Its cache is the WAV file on disk, so there's nothing to hold in memory.
-            try:
-                return _kokoro_synth(text, KOKORO_VOICE)
-            except TtsWarming:
-                warming = True
-                continue
-            except Exception as exc:  # fall through to the next provider
-                errors.append(f"kokoro: {exc}")
-                continue
-        if prov == "edge":
-            if not _edge_ok():
-                continue
-            v = voice if (voice and not voice[0].isupper()) else EDGE_VOICE
-            key = ("edge", v, text)
-            if key in _TTS_CACHE:
-                return _TTS_CACHE[key]
-            try:
-                audio = _edge_synthesize(text, v)
-            except Exception as exc:  # fall through to the next provider
-                _edge_failed()
-                errors.append(f"edge: {exc}")
-                continue
-            _edge_recovered()
-        else:
-            if not _gemini_tts_ok():
-                continue
-            v = voice or GEMINI_VOICE
-            key = ("gemini", v, text)
-            if key in _TTS_CACHE:
-                return _TTS_CACHE[key]
-            try:
-                audio = _gemini_synthesize(text, v)
-            except Exception as exc:
-                errors.append(f"gemini: {exc}")
-                continue
-        if len(_TTS_CACHE) < 64:  # bound memory; lessons are short-lived
-            _TTS_CACHE[key] = audio
-        return audio
-    if warming:
-        raise TtsWarming("local narrator is still generating this line")
-    raise RuntimeError("TTS failed: " + (" | ".join(errors) if errors else "no provider available"))
+def synthesize(text):
+    """Use exactly one configured narrator for teaching, questions and feedback."""
+    provider = narrator()
+    key = (provider, text)
+    if key in _TTS_CACHE:
+        return _TTS_CACHE[key]
+    if provider == "reference":
+        audio = _space_synthesize(text)
+    elif provider == "voicestudio":
+        audio = _voicestudio_synthesize(text)
+    elif provider == "kokoro":
+        return _kokoro_synth(text, KOKORO_VOICE)
+    elif provider == "gemini":
+        audio = _gemini_synthesize(text, GEMINI_VOICE)
+    else:
+        audio = _edge_synthesize(text, EDGE_VOICE)
+    if len(_TTS_CACHE) >= 64:
+        _TTS_CACHE.pop(next(iter(_TTS_CACHE), None), None)
+    _TTS_CACHE[key] = audio
+    return audio
 
 
 # ---------------- JSON helpers ----------------

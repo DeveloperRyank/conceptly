@@ -15,7 +15,6 @@ let course = [],
   chunk = 0,
   epoch = 0,
   timer,
-  watchdog,
   paused = false,
   slow = false,
   completed = false,
@@ -41,8 +40,8 @@ function halt() {
   reading = false;
   cancelAnimationFrame(inkFrame);
   clearTimeout(timer);
-  clearTimeout(watchdog);
   Voice.cancel();
+  byId("audio-retry").hidden = true;
   mode(micOn ? "Listening" : "Ready");
 }
 function interrupt() {
@@ -388,7 +387,6 @@ function speakLine(text, after, beat = null) {
   function end() {
     if (id !== epoch || finished) return;
     finished = true;
-    clearTimeout(watchdog);
     mode(micOn ? "Listening" : "Ready");
     const silent =
       !Voice.available() || Voice.isBlocked() || !Voice.hasStarted();
@@ -407,22 +405,9 @@ function speakLine(text, after, beat = null) {
       pauseAtBoundary(after);
     }, delay);
   }
-  watchdog = setTimeout(
-    function checkNarration() {
-      if (id === epoch) {
-        if (Voice.isPlaying()) {
-          watchdog = setTimeout(checkNarration, 2000);
-          return;
-        }
-        Voice.cancel();
-        end();
-      }
-    },
-    duration * 2 + 8000,
-  );
   Voice.setRate(slow ? 0.9 : 1.03);
-  spokenLine = spokenMath(text);
-  Voice.speak(spokenLine, end, !beat);
+  rememberNarration(spokenMath(text));
+  Voice.speak(spokenLine, end);
   if (beat) followVoice(beat, duration);
 }
 // Start one check while teaching its section. The prepared local prompt is
@@ -431,7 +416,7 @@ function prepareCheck(b) {
   const end = b.sheet.checkpoint;
   if (!end || asked.has(end) || end.predictionAsked) return;
   asked.add(end);
-  Voice.preload(spokenMath(end.followUp));
+
   post("respond", {
     intent: "boundary",
     step: end.text,
@@ -447,7 +432,11 @@ function prepareCheck(b) {
         Voice.preload(spokenMath(data.say));
       }
     })
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => {
+      if (!end.prepared && !end.predictionAsked)
+        Voice.preload(spokenMath(end.followUp));
+    });
 }
 function playPart() {
   halt();
@@ -458,15 +447,6 @@ function playPart() {
   }
   const b = course[index];
   paint(b);
-  prepareCheck(b);
-  const next = b.chunks[chunk + 1] || course[index + 1]?.chunks[0];
-  if (next) Voice.preload(spokenMath(next));
-  const ahead =
-    b.chunks[chunk + 2] ||
-    (b.chunks[chunk + 1]
-      ? course[index + 1]?.chunks[0]
-      : course[index + 1]?.chunks[1] || course[index + 2]?.chunks[0]);
-  if (ahead) Voice.preload(spokenMath(ahead));
   speakLine(
     b.chunks[chunk] || b.title,
     () => {
@@ -479,6 +459,26 @@ function playPart() {
     },
     b,
   );
+  // Start the current clip first. Queue the following spoken lines in order.
+  prepareCheck(b);
+  let left = 2;
+  for (let i = index; i < course.length && left; i++) {
+    const step = course[i];
+    for (
+      let j = i === index ? chunk + 1 : 0;
+      j < step.chunks.length && left;
+      j++
+    ) {
+      Voice.preload(spokenMath(step.chunks[j]));
+      left--;
+    }
+    if (
+      (step.followUp && !step.predictionAsked) ||
+      step.challenge ||
+      step.scene
+    )
+      break;
+  }
 }
 let waiting = null;
 const check = byId("check"),
@@ -615,16 +615,7 @@ async function askTutor(text, intent, b = course[index]) {
   halt();
   const id = epoch;
   tutorRequest = id;
-  mode("Thinking");
-  const thinking = setTimeout(() => {
-    if (id === epoch && tutorRequest === id) {
-      byId("mode").textContent = "Thinking of an answer";
-      if (intent !== "boundary") {
-        spokenLine = "I'm thinking that through.";
-        Voice.speak(spokenLine, () => {}, true);
-      }
-    }
-  }, 2000);
+  mode(answering ? "Checking" : "Thinking");
   if (answering) {
     answer.value = text;
     setChecking(true);
@@ -653,7 +644,6 @@ async function askTutor(text, intent, b = course[index]) {
       working: b.lines.map((l) => l.text),
     });
     const data = await readJSON(response);
-    clearTimeout(thinking);
     if (id !== epoch) return;
     tutorRequest = null;
     if (answering && typeof data.graded === "boolean") {
@@ -680,10 +670,11 @@ async function askTutor(text, intent, b = course[index]) {
       }
     } else notify(reply);
     const parts = reply.length < 380 ? [reply] : sentenceParts(reply);
-    if (parts[1]) Voice.preload(spokenMath(parts[1]));
+
     function respond() {
       if (parts.length) {
         speakLine(parts.shift(), respond);
+        if (parts[0]) Voice.preload(spokenMath(parts[0]));
         return;
       }
       if (asking) return;
@@ -697,7 +688,6 @@ async function askTutor(text, intent, b = course[index]) {
     }
     respond();
   } catch (e) {
-    clearTimeout(thinking);
     if (id !== epoch) return;
     tutorRequest = null;
     Voice.cancel();
@@ -855,17 +845,21 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") jump(index + 1);
   if (e.key === "ArrowLeft") jump(index - 1);
 });
-document.addEventListener("pointerdown", () => {
+document.addEventListener("pointerdown", audioReady);
+window.onNarrationBlocked = (permission) => {
+  const retry = byId("audio-retry");
+  mode("Paused");
+  retry.textContent = permission
+    ? "Enable lesson audio"
+    : "Voice unavailable. Retry this line";
+  retry.hidden = false;
+};
+byId("audio-retry").onclick = () => {
   audioReady();
-  if (
-    tutorRequest === null &&
-    Voice.isBlocked() &&
-    !paused &&
-    !waiting &&
-    course.length
-  )
-    playPart();
-});
+  byId("audio-retry").hidden = true;
+  mode("Speaking");
+  Voice.retry();
+};
 document.querySelectorAll("#studio .orb-key").forEach((key) =>
   key.addEventListener("click", () => {
     key.animate(
@@ -886,7 +880,6 @@ function load(data) {
   recordActivity(false);
   playPart();
   startConversation();
-  Voice.preload("I'm thinking that through.");
 }
 function failed(message) {
   const old = cacheRead(keyLesson);
@@ -983,7 +976,6 @@ async function boot() {
     if (INITIAL_STATUS === "ready")
       return load(JSON.parse(byId("lesson-data").textContent));
     if (INITIAL_STATUS === "error") return openReview(INITIAL_ERROR);
-    mode("Thinking");
     const timeout = new Promise((resolve) => {
       deadline = setTimeout(() => {
         expired = true;

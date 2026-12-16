@@ -1560,9 +1560,7 @@ def results_data(job_id):
 
 @app.route("/api/tts", methods=["POST"])
 def tts():
-    """Neural narration audio (local Kokoro, else Edge/Gemini). Returns the provider's
-    mimetype; 501 when no server TTS is configured and 204 when the local narrator is
-    still generating that line, so the browser speaks it instead of stalling."""
+    """Return the configured speaker or an explicit retryable failure."""
     if not llm.tts_available():
         return jsonify({"error": "server TTS unavailable"}), 501
     data = request.get_json(force=True)
@@ -1571,7 +1569,7 @@ def tts():
         return jsonify({"error": "empty"}), 400
     try:
         audio, mime = llm.synthesize(text)
-        return app.response_class(audio, mimetype=mime)
+        return app.response_class(audio, mimetype=mime, headers={"Cache-Control":"private, no-store"})
     except llm.TtsWarming:
         return "", 204
     except Exception as exc:

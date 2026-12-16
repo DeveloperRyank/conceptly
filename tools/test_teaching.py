@@ -332,6 +332,16 @@ class StructuredLessonTests(unittest.TestCase):
             self.assertEqual(post.call_args.kwargs['json']['generationConfig']['responseJsonSchema'],schema)
 
 class PlayerUpgradeTests(unittest.TestCase):
+    def test_reference_outage_never_switches_speaker(self):
+        llm=tutor.llm
+        with patch.multiple(llm, SPACE_TOKEN="test", VOICESTUDIO_URL="https://example.invalid",
+                            _TTS_CACHE={}), patch.object(llm,"_space_synthesize",side_effect=RuntimeError("offline")), \
+             patch.object(llm,"_voicestudio_synthesize") as alternate, patch.object(llm,"_edge_synthesize") as edge:
+            with self.assertRaises(RuntimeError):
+                llm.synthesize("A line to retry.")
+            alternate.assert_not_called()
+            edge.assert_not_called()
+
     def test_subject_diagrams_and_all_topic_validity(self):
         for subject in ('physics','mathematics','computer','chemistry'):
             for topic in curriculum.topics(subject):

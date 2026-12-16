@@ -19,7 +19,7 @@ def main():
             profile.record_answer('mathematics','numbers',i%2==0,question='Fixture question',answer='Fixture answer',feedback='Fixture feedback',sid=sid)
         cookie=web.app.session_interface.get_signing_serializer(web.app).dumps({'sid':sid,'_csrf':'design-csrf'})
         def state(subject,topic,*a,**kw):return ('ready',None,tutor._illustrate_lesson(fixture_script(),subject,topic))
-        with patch.object(web.llm,'check_config',return_value=[]),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=False):
+        with patch.object(web.llm,'check_config',return_value=[]),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=True):
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}'
             try:
                 with sync_playwright() as pw:

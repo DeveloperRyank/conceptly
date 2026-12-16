@@ -1,266 +1,201 @@
-// Shared narrator: server-side neural TTS (Edge/Gemini) with a browser
-// speechSynthesis fallback. Both paths honour the same done/onEnd contract so
-// callers can auto-advance and resume exactly where they paused.
-//
-// elapsed() is what lets a player treat the voice as a clock rather than as an event:
-// it reports how much of the sentence has actually been said, in sentence-seconds, so a
-// whiteboard can be positioned against the words instead of against a timer that drifts.
-
-window.Voice = (function () {
-  const space = typeof VOICE_SPACE !== "undefined" && VOICE_SPACE;
-  let audioEl = null;
-  let token = 0;
-  let done = true;
-  let rate = 1.0;
-  let blocked = false;   // browser refused to play audio (no user gesture yet)
-  let serverDownUntil = 0;  // /api/tts failed recently; go straight to the browser voice
-  let speechPath = null;    // "clip" | "browser" | null — decides how elapsed() is measured
-  let speechStart = 0;      // performance.now() when the current line began
-  let pauseAt = 0;          // performance.now() when it was paused, 0 while talking
-  let paused = false;
-  let started = false;
-  let wordProgress = 0;
-  let lineLength = 1;
-  let heard = 0;            // sentence-seconds reported so far, kept after the line ends
-
-  const useServer = () => typeof SERVER_TTS !== "undefined" && SERVER_TTS;
-  const hasBrowser = () => typeof window !== "undefined" && "speechSynthesis" in window;
-
-  function setRate(r) {
-    rate = r;
-    if (audioEl) audioEl.playbackRate = r;
-  }
-
-  function stopAudio() {
-    if (audioEl) {
-      try { audioEl.pause(); audioEl.currentTime = 0; } catch (e) { /* already gone */ }
-      audioEl.onended = null;
-      audioEl.onerror = null;
-      audioEl = null;
-    }
-  }
-
-  function cancel() {
-    token++;                       // invalidate any in-flight server fetch
-    stopAudio();
-    if (hasBrowser() && speechSynthesis.speaking) speechSynthesis.cancel();
-    done = true;
-    paused = false;
-  }
-
-  function pause() {
-    paused = true;
-    if (audioEl) { try { audioEl.pause(); } catch (e) { /* ignore */ } return; }
-    pauseAt = performance.now();
-    if (hasBrowser()) speechSynthesis.pause();
-  }
-
-  function resume() {
-    paused = false;
-    if (audioEl) { const p = audioEl.play(); if (p && p.catch) p.catch(() => {}); return; }
-    // The browser voice has no position to read, so its clock is wall time: freeze the
-    // paused stretch out of it rather than letting the sentence run ahead of the ink.
-    if (pauseAt) speechStart += performance.now() - pauseAt;
-    pauseAt = 0;
-    if (hasBrowser()) speechSynthesis.resume();
-  }
-
-  // ---------- how far the sentence has actually got ----------
-
-  /** Sentence-seconds spoken so far — the number a board can be positioned against. */
-  function elapsed() {
-    if (speechPath === "clip") {
-      if (audioEl && isFinite(audioEl.currentTime)) heard = audioEl.currentTime;
-    } else if (speechPath === "browser" && !done) {
-      heard = Math.max(heard, (((pauseAt || performance.now()) - speechStart) / 1000) * rate);
-    }
-    return heard;
-  }
-
-  function beginLine() {
-    speechPath = null;
+// Only authenticated server audio can narrate. A missing clip never delegates
+// to the device or counts as a completed sentence.
+window.Voice = (() => {
+  const clips = new Map(),
+    pending = new Map();
+  let player = null,
+    stallTimer,
+    current = null,
+    audio = null,
+    paused = false,
+    blocked = false,
+    rate = 1,
     started = false;
-    paused = false;
-    wordProgress = 0;
-    speechStart = performance.now();
-    pauseAt = 0;
-    heard = 0;
-  }
-
-  function browserSpeak(text, tk, onEnd) {
-    if (!hasBrowser() || !text) { done = true; if (onEnd) onEnd(); return; }
-    speechPath = "browser";
-    const u = new SpeechSynthesisUtterance(text);
-    {
-      // Keep a consistent English speaker when server narration is unavailable.
-      const choices = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
-      const rank = v => (/natural|neural|premium|enhanced/i.test(v.name) ? 8 : 0)
-        + (/^en[-_]US/i.test(v.lang) ? 24 : 0) + (/\b(guy|david|aaron|alex|andrew|ryan|christopher|josh|male)\b/i.test(v.name) ? 14 : 0)
-        + (v.default ? 1 : 0);
-      const best = choices.sort((a,b) => rank(b)-rank(a))[0];
-      if (best) u.voice = best;
-      u.lang = best?.lang || "en-US";
-      u.pitch = /\?$/.test(text) ? 1.04 : 1.0;
+  const available = () => typeof SERVER_TTS !== "undefined" && SERVER_TTS;
+  function split(text) {
+    const parts = [];
+    let rest = String(text || "").trim();
+    while (rest.length > 450) {
+      const block = rest.slice(0, 450);
+      let end = Math.max(
+        block.lastIndexOf(". "),
+        block.lastIndexOf("? "),
+        block.lastIndexOf("! "),
+      );
+      if (end < 180) end = block.lastIndexOf(" ");
+      if (end < 1) end = 449;
+      parts.push(rest.slice(0, end + 1).trim());
+      rest = rest.slice(end + 1).trim();
     }
-    u.rate = rate * (/\?$/.test(text) ? .96 : 1);
-    lineLength = text.length;
-    u.onstart = () => { if (tk === token) { blocked = false; started = true; speechStart = performance.now(); if (paused) speechSynthesis.pause(); } };
-    u.onboundary = (e) => { if (tk === token && e.charIndex >= 0) wordProgress = Math.max(wordProgress, e.charIndex / lineLength); };
-    const finish = () => { if (tk === token && !done) { done = true; if (onEnd) onEnd(); } };
-    u.onend = finish;
-    u.onerror = () => { if (tk === token) blocked = true; finish(); };
-    speechSynthesis.speak(u);
-    // Chrome drops speechSynthesis outright without a user gesture (and a few browsers
-    // never fire onend). If nothing is actually talking shortly after, say so —
-    // otherwise callers waiting on isDone() would hang forever.
-    setTimeout(() => {
-      if (tk !== token || done || paused) return;
-      if (!speechSynthesis.speaking) { blocked = true; finish(); }
-    }, 1500);
+    if (rest) parts.push(rest);
+    return parts;
   }
-
-  // ---------- 2.5: a line already paid for is never fetched twice ----------
-  // Scrubbing back, replaying a step and the auto-advance all ask for the same clips.
-  // A dozen covers one lesson; the oldest is dropped when a newer one arrives.
-  const CLIPS_KEPT = 12;
-  const clips = new Map();          // narration text -> object URL
-
-  function clipFor(text) {
+  function forget(text) {
     const url = clips.get(text);
-    if (!url) return null;
-    clips.delete(text);             // re-insert last so the map stays oldest-first
-    clips.set(text, url);
-    return url;
+    if (url) URL.revokeObjectURL(url);
+    clips.delete(text);
   }
-
-  function rememberClip(text, url) {
-    clips.set(text, url);
-    while (clips.size > CLIPS_KEPT) {
-      const oldest = clips.keys().next().value;
-      URL.revokeObjectURL(clips.get(oldest));
-      clips.delete(oldest);
-    }
-  }
-
-  function playClip(url, text, tk, onEnd) {
-    stopAudio();
-    speechPath = "clip";
-    audioEl = new Audio(url);
-    window.observeNarration?.(audioEl);
-    audioEl.playbackRate = rate;
-    audioEl.onplaying = () => { if (tk === token) started = true; };
-    const finish = () => { if (tk === token && !done) { done = true; audioEl = null; if (onEnd) onEnd(); } };
-    audioEl.onended = finish;
-    audioEl.onerror = () => { if (tk === token) { audioEl = null; browserSpeak(text, tk, onEnd); } };
-    const p = paused ? null : audioEl.play();
-    if (p && p.then) {
-      p.then(() => { if (tk === token) blocked = false; })
-       .catch((e) => {
-          if (tk !== token) return;
-          if (e && e.name === "NotAllowedError") blocked = true;
-          audioEl = null;
-          browserSpeak(text, tk, onEnd);
-        });
-    }
-  }
-
-  async function serverSpeak(text, tk, onEnd, live) {
-    // A prepared clip plays immediately. Give uncached live replies a short
-    // head start, then use device speech while the neural clip warms.
-    if (live && hasBrowser() && !clips.has(text)) {
-      preload(text);
-      await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,700))]);
-      if (tk!==token) return;
-      if (!clips.has(text)) { browserSpeak(text,tk,onEnd); return; }
-    }
-    if(preloading.has(text)){
-      await Promise.race([preloading.get(text),new Promise(resolve=>setTimeout(resolve,space ? 8500 : 850))]);
-      if(tk!==token)return;
-      if(!clips.has(text)){browserSpeak(text,tk,onEnd);return}
-    }
-    const remembered = clipFor(text);
-    if (remembered) { playClip(remembered, text, tk, onEnd); return; }
-    try {
-      const resp = await fetch("/api/tts", {
+  async function request(text) {
+    if (!available()) throw Error("Narration is unavailable.");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch("/api/tts", {
         method: "POST",
         headers: csrfHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(space ? 10000 : 5500),
+        signal: AbortSignal.timeout(40000),
       });
-      if (tk !== token) return;
-      if (resp.status === 204) {          // server narrator is still generating this line
-        browserSpeak(text, tk, onEnd);    // speak it now; don't blacklist the server
-        return;
+      if (response.ok && response.status !== 204) {
+        const blob = await response.blob();
+        if (!blob.size || !blob.type.startsWith("audio/"))
+          throw Error("Invalid narration clip.");
+        const url = URL.createObjectURL(blob);
+        clips.set(text, url);
+        while (clips.size > 20) forget(clips.keys().next().value);
+        return url;
       }
-      if (!resp.ok) throw new Error("tts " + resp.status);
-      const blob = await resp.blob();
-      if (tk !== token) return;                       // superseded while fetching
-      const url = URL.createObjectURL(blob);
-      rememberClip(text, url);
-      playClip(url, text, tk, onEnd);
+      if (attempt || (response.status !== 204 && response.status < 500)) break;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+    throw Error("Narration could not load.");
+  }
+  function clip(text) {
+    if (clips.has(text)) return Promise.resolve(clips.get(text));
+    if (!pending.has(text))
+      pending.set(
+        text,
+        request(text).finally(() => pending.delete(text)),
+      );
+    return pending.get(text);
+  }
+  function preload(text) {
+    const first = split(text)[0];
+    if (first && available() && pending.size < 4) clip(first).catch(() => {});
+  }
+  function stop() {
+    clearTimeout(stallTimer);
+    if (!audio) return;
+    audio.ontimeupdate = audio.onplaying = audio.onended = audio.onerror = null;
+    audio.pause();
+    audio = null;
+  }
+  function cancel() {
+    current = null;
+    stop();
+    paused = blocked = started = false;
+  }
+  function failed(job, error) {
+    if (job !== current || blocked) return;
+    blocked = true;
+    const permission = error?.name === "NotAllowedError";
+    if (!permission) forget(job.parts[job.index]);
+    stop();
+    window.onNarrationBlocked?.(permission);
+  }
+  function play(job) {
+    const el = audio;
+    if (!el || paused) return;
+    el.ontimeupdate = () => {
+      clearTimeout(stallTimer);
+      if (!paused) stallTimer = setTimeout(() => failed(job), 15000);
+    };
+    el.ontimeupdate();
+    try {
+      el.play()?.catch((e) => {
+        if (el === audio && job === current) failed(job, e);
+      });
     } catch (e) {
-      if (tk !== token) return;
-      serverDownUntil = Date.now() + 60000;            // don't pay the round-trip every step
-      browserSpeak(text, tk, onEnd);                   // network / provider failure -> browser voice
+      failed(job, e);
     }
   }
-
-  function speak(text, onEnd, live=false) {
-    if (!text) { done = true; speechPath = null; if (onEnd) onEnd(); return; }
-    const tk = ++token;
-    stopAudio();
-    if (hasBrowser() && speechSynthesis.speaking) speechSynthesis.cancel();
-    done = false;
-    beginLine();
-    if (useServer() && Date.now() >= serverDownUntil) serverSpeak(text, tk, onEnd, live);
-    else browserSpeak(text, tk, onEnd);
+  function attach(job, url) {
+    if (job !== current) return;
+    // A single media element keeps the original autoplay permission and
+    // audio graph across sentences, questions and answers.
+    player ??= new Audio();
+    const el = (audio = player);
+    el.src = url;
+    el.playbackRate = rate;
+    try {
+      window.observeNarration?.(el);
+    } catch {
+      /* A failed visual meter must not stop audio. */
+    }
+    el.onplaying = () => {
+      if (el === audio) started = true;
+    };
+    el.onerror = () => {
+      if (el === audio) failed(job);
+    };
+    el.onended = () => {
+      if (el !== audio || job !== current) return;
+      stop();
+      job.index++;
+      if (job.index < job.parts.length) load(job);
+      else {
+        current = null;
+        job.end?.();
+      }
+    };
+    play(job);
   }
-
-  // The line a scrub or a resume is about to need should already be paid for: a lesson
-  // whose clock waits on a round trip is a lesson whose hand stops moving.
-  const preloading = new Map();
-
-  function preload(text) {
-    const line = String(text || "").trim();
-    if (!line || !useServer() || clips.has(line) || preloading.has(line)) return;
-    if (Date.now() < serverDownUntil) return;
-    const job=fetch("/api/tts", {
-      method: "POST",
-      headers: csrfHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ text: line }),
-      signal: AbortSignal.timeout(space ? 12000 : 6000),
-    }).then((resp) => {
-      if (resp.status === 204) throw new Error("still warming");  // not worth a URL yet
-      if (!resp.ok) throw new Error("tts " + resp.status);
-      return resp.blob();
-    }).then((blob) => {
-      if (!clips.has(line)) rememberClip(line, URL.createObjectURL(blob));
-    }).catch(() => { /* spoken later, fetched then */ })
-      .finally(() => { preloading.delete(line); });
-    preloading.set(line,job);
+  function load(job) {
+    const text = job.parts[job.index];
+    // A cached clip must start synchronously inside an autoplay permission gesture.
+    if (clips.has(text)) attach(job, clips.get(text));
+    else
+      clip(text)
+        .then((url) => attach(job, url))
+        .catch((e) => failed(job, e));
+    if (job.parts[job.index + 1]) preload(job.parts[job.index + 1]);
   }
-
+  function speak(text, end) {
+    cancel();
+    const parts = split(text);
+    if (!parts.length) {
+      end?.();
+      return;
+    }
+    current = { parts, index: 0, end };
+    load(current);
+  }
+  function retry() {
+    if (!current || !blocked) return;
+    blocked = false;
+    load(current);
+  }
+  function elapsed() {
+    return audio?.currentTime || 0;
+  }
   return {
     speak,
     cancel,
-    pause,
-    resume,
-    setRate,
-    elapsed,
-    progress: (estimatedSeconds) => {
-      if (done) return 1;
-      if (!started) return 0;
-      if (speechPath === "clip" && audioEl && isFinite(audioEl.duration) && audioEl.duration > 0)
-        return Math.min(0.999, audioEl.currentTime / audioEl.duration);
-      // Word boundaries are preferred. Browsers without them use a bounded estimate.
-      return Math.min(0.98, Math.max(wordProgress, elapsed() / Math.max(1, estimatedSeconds * rate)));
-    },
     preload,
-    hasStarted: () => started,
-    isPlaying: () => started && !done && (audioEl ? !audioEl.paused && !audioEl.ended
-      : hasBrowser() && speechSynthesis.speaking),
-    isDone: () => done,
+    retry,
+    available,
+    elapsed,
+    pause() {
+      paused = true;
+      clearTimeout(stallTimer);
+      audio?.pause();
+    },
+    resume() {
+      paused = false;
+      if (blocked) retry();
+      else if (current) play(current);
+    },
+    setRate(value) {
+      rate = value;
+      if (audio) audio.playbackRate = value;
+    },
+    progress(estimate) {
+      if (!current) return 1;
+      const duration = audio?.duration || estimate * rate;
+      const fraction = duration > 0 ? Math.min(0.999, elapsed() / duration) : 0;
+      return (current.index + fraction) / current.parts.length;
+    },
+    isPlaying: () => !!(audio && started && !audio.paused && !audio.ended),
+    isDone: () => !current,
     isBlocked: () => blocked,
-    available: () => useServer() || hasBrowser(),
+    hasStarted: () => started,
   };
 })();

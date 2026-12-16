@@ -876,3 +876,5 @@ body.page-lesson {
 #studio #find-section {position:sticky;top:0;z-index:2}
 #studio #entries {padding-bottom:12px}
 #studio #entries button {scroll-margin-block:64px}
+#studio #audio-retry:not([hidden]) {align-self:center;border:1px solid #ff796c99;background:#142744;color:#f6f3ee;padding:10px 16px;border-radius:22px;font:500 16px "DM Sans"}
+#studio #audio-retry[hidden] {display:none}

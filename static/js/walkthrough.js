@@ -283,6 +283,7 @@ function armSoundHint() {
   soundHintTimer = setTimeout(() => { if (Voice.isBlocked()) showSoundHint(); }, 2200);
 }
 
+window.onNarrationBlocked=showSoundHint;
 function showSoundHint() {
   const hint = document.getElementById("sound-hint");
   if (!hint || hint.classList.contains("show")) return;
@@ -291,7 +292,7 @@ function showSoundHint() {
     hint.classList.remove("show");
     document.removeEventListener("pointerdown", enable);
     document.removeEventListener("keydown", enable);
-    if (playing && lesson) speak(narrationText().slice(Math.floor(charPos)));
+    if (playing && lesson) Voice.retry();
   };
   document.addEventListener("pointerdown", enable);
   document.addEventListener("keydown", enable);

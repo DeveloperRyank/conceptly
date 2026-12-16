@@ -21,10 +21,27 @@ window.SpeechRecognition=class {
  stop(){this.active=false;if(this.onend)this.onend();}
  abort(){this.active=false;if(this.onend)this.onend();}
 };
-window.speechSynthesis.speak=function(u){window.__utterance=u;if(u.onstart)u.onstart();};
-window.speechSynthesis.cancel=function(){};
-window.speechSynthesis.pause=function(){};
-window.speechSynthesis.resume=function(){};
+window.speechSynthesis.speak=()=>{throw Error("Forbidden browser voice")};
+window.__clips=[];
+const doFetch=window.fetch.bind(window);
+window.fetch=async(url,options)=>{
+ if(url!=="/api/tts")return doFetch(url,options);
+ const text=JSON.parse(options.body).text;
+ window.__clips.push(text);
+ return new Response(text,{headers:{"Content-Type":"audio/wav"}});
+};
+window.AudioContext=undefined;
+window.Audio=class {
+ constructor(){this.duration=4;this.paused=true;}
+ get currentTime(){return window.__buffering?0:(performance.now()-this.began)/1000;}
+ play(){
+   this.paused=false;this.began=performance.now();
+   window.__clip=this;
+   if(!window.__buffering)this.onplaying?.();
+   return Promise.resolve();
+ }
+ pause(){this.paused=true;}
+};
 '''
 
 def main():
@@ -42,7 +59,7 @@ def main():
             script=fixture_script()
             script['steps'][0]={'op':'caption','text':'Introduction'}
             return ('ready',None,tutor._illustrate_lesson(script,subject,topic))
-        with patch.object(web.llm,'chat',side_effect=TimeoutError),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=False),patch.object(web.llm,'PROVIDER','gemini'),patch.object(web.tutor,'ask_question',return_value={'answer':'Volume is measured in cubic units.','points':['Use cm³.']}),patch.object(web.tutor,'grade_drawing',return_value={'correct':True,'error_type':None,'teacher_note':'Drawing received and checked.'}):
+        with patch.object(web.llm,'chat',side_effect=TimeoutError),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=True),patch.object(web.llm,'PROVIDER','gemini'),patch.object(web.tutor,'ask_question',return_value={'answer':'Volume is measured in cubic units.','points':['Use cm³.']}),patch.object(web.tutor,'grade_drawing',return_value={'correct':True,'error_type':None,'teacher_note':'Drawing received and checked.'}):
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
             base=f'http://127.0.0.1:{server.server_port}'
             try:
@@ -66,7 +83,7 @@ def main():
                             if topic=="physics/waves_ii":
                                 # Simulate a speech engine that has not produced a first sample.
                                 page.evaluate("""()=>{
-                                  speechSynthesis.speak=()=>{};
+                                  window.__buffering=true;
                                   jump(course.findIndex(b=>b.scene?.id==='wave'));
                                 }""")
                                 page.wait_for_timeout(300)
@@ -148,7 +165,9 @@ def main():
                         }""")
                         page.locator("#answer").fill("The normal")
                         page.locator("#submit-answer").click()
-                        page.evaluate("interrupt(); timeoutReply(); window.fetch = originalFetch")
+                        page.wait_for_timeout(2250)
+                        assert page.evaluate("Voice.isDone() && !__clips.some(t=>/thinking that through/i.test(t))")
+                        page.evaluate("interrupt(); timeoutReply(); window.fetch = originalFetch; void 0")
                         page.get_by_text("Retry",exact=True).wait_for()
                         assert page.locator("#answer").input_value()=="The normal"
                         assert page.locator("#answer").is_editable()
@@ -157,7 +176,7 @@ def main():
 
                         page.locator("#submit-answer").click()
                         page.get_by_text("Yes, the normal.",exact=True).wait_for()
-                        page.evaluate("window.__utterance.onend()")
+                        page.evaluate("window.__clip.onended()")
                         page.wait_for_timeout(180)
                         assert page.evaluate("!waiting && byId('check').hidden")
                         page.evaluate("jump(course.findIndex(b=>b.challenge))")
@@ -179,7 +198,7 @@ def main():
                                 assert page.locator('.ink-line').first.evaluate("el=>!!el.style.clipPath")
                                 page.locator('#freeze').click()
                                 assert page.evaluate('pauseRequested && !paused && !Voice.isDone()')
-                                page.evaluate('window.__utterance.onend()')
+                                page.evaluate('window.__clip.onended()')
                                 page.locator('#freeze.paused').wait_for()
                                 assert page.evaluate('chunk===0 && index===0')
                                 page.locator('#freeze').click()
@@ -236,7 +255,7 @@ def main():
                         assert page.evaluate("!questionIntent('the music is playing') && questionIntent('Why cubic units?')")
                         page.evaluate("""()=>{const result=[{transcript:'Why cubic units?'}];result.isFinal=true;window.__recognitions.at(-1).onresult({resultIndex:0,results:[result]})}""")
                         page.locator('#orb[data-mode="Speaking"]').wait_for()
-                        assert 'Multiply the three' in page.evaluate('window.__utterance.text')
+                        assert 'Multiply the three' in page.evaluate('spokenLine')
                         page.locator('#orb').click()
                         with page.expect_request(lambda r: r.url.endswith('/api/lesson/respond') and r.post_data_json['intent']=='reexplain'):
                             page.locator('#back-part').click()

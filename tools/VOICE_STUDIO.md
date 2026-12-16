@@ -47,13 +47,12 @@ output, matching Conceptly's connector.
    project (internally named `brightboard`), then redeploy. Enter secrets in
    Vercel's environment settings, never in chat or the repository.
 6. Play a lesson and confirm the chosen voice, pause/resume and writing timing.
-   If the service is unavailable, Conceptly uses its existing narration fallback.
+   If the service is unavailable, retry the current line using the same voice.
 
-The connector has automated mocked-response coverage. A real hosted voice and
-latency check is still required before calling the integration live.
+## Conceptly private narrator
 
-## Conceptly private voice design
+For eligible noncommercial deployments set CONCEPTLY_VOICE_TOKEN to a server-only Hugging Face read token scoped to the private ryank12/conceptly-voice Space. OmniVoice model weights carry a noncommercial licence.
 
-The private Hugging Face Space ryank12/conceptly-voice has an independent Gradio /design interface. For eligible noncommercial deployments set CONCEPTLY_VOICE_TOKEN in the server environment to a fine-grained read token scoped only to that Space. Redeploy after adding it. Keep it out of source control and browser code. The OmniVoice weights carry a noncommercial licence.
+Conceptly sends the same generated speaker sample from data/narration/tutor.wav and its matching transcript to the Space reference endpoint. This is the existing young adult male American voice at moderate pitch. Update the sample and transcript together if changing the speaker. The design endpoint is for auditioning voices only.
 
-The server submits short narration lines with Male, Young adult, Moderate, American and pace 1.05. The Space generates a style, so identity may vary. Long lines, cold starts, exhausted GPU quota or missing credentials can use alternate narration. Edge defaults to Guy at natural pitch, and browser speech prioritises available American male voices. These fallbacks cannot guarantee the same speaker. The VoiceStudio REST server remains separately configurable.
+The server configuration determines one narrator for all clips. A failed request never selects a different speaker. The player queues upcoming lines, reuses audio across requests, and offers a retry when the selected narrator cannot deliver.
