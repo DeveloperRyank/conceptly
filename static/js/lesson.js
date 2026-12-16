@@ -41,7 +41,9 @@ function halt() {
   cancelAnimationFrame(inkFrame);
   clearTimeout(timer);
   Voice.cancel();
-  byId("audio-retry").hidden = true;
+  delete byId("read-line").dataset.reading;
+  byId("read-line").textContent = "Show this line as text";
+  byId("audio-retry").hidden = byId("read-line").hidden = true;
   mode(micOn ? "Listening" : "Ready");
 }
 function interrupt() {
@@ -67,9 +69,12 @@ function recordActivity(done) {
     .then((r) => {
       if (!r.ok) throw Error();
     })
-    .catch(() =>
-      notify("Lesson progress could not be saved. Check your connection."),
-    );
+    .catch(() => {
+      const issue =
+        "Lesson progress could not be saved. Check your connection.";
+      if (done && completed) byId("finish-status").textContent = issue;
+      else notify(issue);
+    });
 }
 // Measure after layout. Reveal the typeset line in reading order without reflow.
 function fitBoard() {
@@ -384,17 +389,19 @@ function speakLine(text, after, beat = null) {
   reading = true;
   mode("Speaking");
   let finished = false;
-  function end() {
+  function end(readAsText = false) {
     if (id !== epoch || finished) return;
     finished = true;
     mode(micOn ? "Listening" : "Ready");
     const silent =
       !Voice.available() || Voice.isBlocked() || !Voice.hasStarted();
-    const delay = silent
-      ? Math.max(0, duration - (performance.now() - start))
-      : /[?]$/.test(text)
-        ? 240
-        : 55;
+    const delay = readAsText
+      ? 0
+      : silent
+        ? Math.max(0, duration - (performance.now() - start))
+        : /[?]$/.test(text)
+          ? 240
+          : 55;
     timer = setTimeout(() => {
       if (id !== epoch) return;
       reading = false;
@@ -511,15 +518,44 @@ function hold(b, question, kind, original = question) {
   mode(micOn ? "Listening" : "Ready");
   fitBoard();
 }
+function finishLesson() {
+  if (completed) return;
+  completed = true;
+  halt();
+  dismissCheck();
+  endMic();
+  drawer.close();
+  byId("illustration").dispose?.();
+  byId("finish-title").textContent = reviewing
+    ? "Review complete"
+    : "Lesson complete";
+  byId("finish-status").textContent = "";
+  byId("studio").classList.add("finished");
+  byId("finish").hidden = false;
+  byId("finish-title").focus();
+  recordActivity(true);
+}
+byId("replay-course").onclick = () => {
+  byId("finish").hidden = true;
+  byId("studio").classList.remove("finished");
+  completed = false;
+  for (const b of course) {
+    delete b.predictionAsked;
+    delete b.prepared;
+    delete b.saved;
+    delete b.baseline;
+  }
+  asked.clear();
+  recent.length = log.length = 0;
+  jump(0);
+  startConversation();
+};
 function continueLesson() {
   const last = waiting?.b;
   halt();
   dismissCheck();
   if (last === course.at(-1)) {
-    halt();
-    if (!completed) recordActivity(true);
-    completed = true;
-    notify("Lesson complete.");
+    finishLesson();
   } else {
     if (last !== course[index]) return;
     paused = pauseRequested = false;
@@ -551,17 +587,7 @@ function afterPart(b) {
     hold(b, experimentHint(b), "explore");
     return;
   }
-  if (index === course.length - 1) {
-    if (!completed) recordActivity(true);
-    completed = true;
-    mode("Ready");
-    notify(
-      byId("drawer").querySelector("a")
-        ? "Lesson complete. Open the outline for practice questions."
-        : "Lesson complete.",
-    );
-    return;
-  }
+  if (index === course.length - 1) return finishLesson();
   index++;
   chunk = 0;
   playPart();
@@ -834,6 +860,7 @@ document.onfullscreenchange = () =>
 document.addEventListener("keydown", (e) => {
   if (
     !course.length ||
+    completed ||
     drawer.open ||
     e.target.closest("button,input,select,a,.grip")
   )
@@ -853,10 +880,28 @@ window.onNarrationBlocked = (permission) => {
     ? "Enable lesson audio"
     : "Voice unavailable. Retry this line";
   retry.hidden = false;
+  byId("read-line").hidden = permission;
+};
+byId("read-line").onclick = () => {
+  const btn = byId("read-line");
+  if (btn.dataset.reading) {
+    delete btn.dataset.reading;
+    btn.hidden = true;
+    btn.textContent = "Show this line as text";
+    byId("notice").textContent = "";
+    Voice.finishAsText();
+    return;
+  }
+  clearTimeout(noticeTimer);
+  byId("notice").classList.remove("cm-out");
+  byId("notice").textContent = spokenLine;
+  byId("audio-retry").hidden = true;
+  btn.dataset.reading = "1";
+  btn.textContent = "Continue";
 };
 byId("audio-retry").onclick = () => {
   audioReady();
-  byId("audio-retry").hidden = true;
+  byId("audio-retry").hidden = byId("read-line").hidden = true;
   mode("Speaking");
   Voice.retry();
 };

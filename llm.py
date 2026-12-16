@@ -821,12 +821,12 @@ def _edge_synthesize(text, voice):
         chunks = []
         # The hosted voice has to be heard at the lesson's own pace, not at the rate it
         # reads a page out loud, or the fallback would talk over the hand.
-        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE, pitch="+0Hz").stream():
+        async for chunk in edge_tts.Communicate(text, voice, rate=NARRATION_RATE, pitch="+0Hz", connect_timeout=4, receive_timeout=7).stream():
             if chunk.get("type") == "audio":
                 chunks.append(chunk["data"])
         return b"".join(chunks)
 
-    mp3 = asyncio.run(_collect())
+    mp3 = asyncio.run(asyncio.wait_for(_collect(), timeout=10))
     if not mp3:
         raise RuntimeError("Edge TTS returned empty audio")
     return mp3, "audio/mpeg"

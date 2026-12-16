@@ -96,6 +96,10 @@ def main():
                                 assert page.evaluate("reviewing && inkProgress>0 && !cacheRead(keyLesson)")
                                 assert "Review" in page.locator("#heading").inner_text()
                                 assert page.evaluate('course.some(b => b.text.includes("0.10 m/s"))')
+                                page.locator('#contents').click()
+                                assert page.locator('.drawer-actions').evaluate("el=>el.children.length===3 && [...el.children].every(b=>b.scrollWidth<=b.clientWidth+1 && b.offsetHeight<55)")
+                                page.screenshot(path='/workspace/shared/Conceptly-outline.png')
+                                page.locator('#dismiss').click()
                                 print("Stalled request opened notes review",flush=True)
                         # Cached lessons use exactly the same first-ink handoff.
                         page.emulate_media(reduced_motion='reduce')

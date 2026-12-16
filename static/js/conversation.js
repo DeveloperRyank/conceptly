@@ -112,7 +112,7 @@ orb.onclick = () => {
   else startConversation();
 };
 async function startConversation() {
-  if (micOn || optedOut || document.hidden) return;
+  if (micOn || completed || optedOut || document.hidden) return;
   audioReady();
   const id = ++turn;
   micOn = true;

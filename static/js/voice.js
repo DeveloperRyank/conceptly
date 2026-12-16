@@ -28,43 +28,76 @@ window.Voice = (() => {
       rest = rest.slice(end + 1).trim();
     }
     if (rest) parts.push(rest);
-    return parts;
+    return parts.filter((part) => /[\p{L}\p{N}]/u.test(part));
   }
   function forget(text) {
     const url = clips.get(text);
     if (url) URL.revokeObjectURL(url);
     clips.delete(text);
   }
+  // Give the current line priority over speculative clips. Keep one synthesis in flight.
+  const queue = [];
+  let busy = false;
+  const active = (text) => current?.parts[current.index] === text;
   async function request(text) {
     if (!available()) throw Error("Narration is unavailable.");
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await fetch("/api/tts", {
-        method: "POST",
-        headers: csrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(40000),
-      });
-      if (response.ok && response.status !== 204) {
-        const blob = await response.blob();
-        if (!blob.size || !blob.type.startsWith("audio/"))
-          throw Error("Invalid narration clip.");
-        const url = URL.createObjectURL(blob);
-        clips.set(text, url);
-        while (clips.size > 20) forget(clips.keys().next().value);
-        return url;
+    const delays = [550, 1400, 3000];
+    for (let attempt = 0; ; attempt++) {
+      let transient = true;
+      try {
+        const response = await fetch("/api/tts", {
+          method: "POST",
+          headers: csrfHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ text }),
+          signal: AbortSignal.timeout(
+            typeof VOICE_SPACE !== "undefined" && VOICE_SPACE ? 40000 : 12000,
+          ),
+        });
+        if (response.ok && response.status !== 204) {
+          const blob = await response.blob();
+          if (!blob.size || !blob.type.startsWith("audio/"))
+            throw Error("Invalid narration clip.");
+          const url = URL.createObjectURL(blob);
+          clips.set(text, url);
+          while (clips.size > 20) forget(clips.keys().next().value);
+          return url;
+        }
+
+        transient =
+          [204, 408, 429].includes(response.status) || response.status >= 500;
+        throw Error("Narration could not load.");
+      } catch (error) {
+        if (!transient || attempt >= delays.length || !active(text))
+          throw error;
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+        if (!active(text)) throw error;
       }
-      if (attempt || (response.status !== 204 && response.status < 500)) break;
-      await new Promise((resolve) => setTimeout(resolve, 600));
     }
-    throw Error("Narration could not load.");
+  }
+  async function pump() {
+    if (busy || !queue.length) return;
+    const k = queue.findIndex((item) => active(item.text));
+    const item = queue.splice(k < 0 ? 0 : k, 1)[0];
+    busy = true;
+    try {
+      item.resolve(await request(item.text));
+    } catch (error) {
+      item.reject(error);
+    } finally {
+      pending.delete(item.text);
+      busy = false;
+      pump();
+    }
   }
   function clip(text) {
     if (clips.has(text)) return Promise.resolve(clips.get(text));
-    if (!pending.has(text))
-      pending.set(
-        text,
-        request(text).finally(() => pending.delete(text)),
+    if (!pending.has(text)) {
+      const promise = new Promise((resolve, reject) =>
+        queue.push({ text, resolve, reject }),
       );
+      pending.set(text, promise);
+      pump();
+    }
     return pending.get(text);
   }
   function preload(text) {
@@ -171,6 +204,12 @@ window.Voice = (() => {
     cancel,
     preload,
     retry,
+    finishAsText() {
+      if (!blocked || !current) return;
+      const end = current.end;
+      cancel();
+      end?.(true);
+    },
     available,
     elapsed,
     pause() {

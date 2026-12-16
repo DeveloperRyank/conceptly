@@ -289,6 +289,21 @@ def main():
                             page.evaluate("jump(course.findIndex(b=>b.scene?.experiment))")
                             page.locator('#skip-lab').click()
                             assert not page.locator('.experiment').count()
+                            page.evaluate("jump(course.length-1,course.at(-1).chunks.length-1)")
+                            page.wait_for_function("window.__clip?.onended && Voice.hasStarted()")
+                            if scene=='flow':
+                                page.evaluate("window.__clip.onended()")
+                            else:
+                                page.evaluate("window.__clip.onerror()")
+                                page.locator('#read-line').click()
+                                page.locator('#read-line').click()
+                            page.locator('#finish').wait_for(timeout=5000)
+                            assert page.evaluate("!micOn && completed && Voice.isDone()")
+                            assert not page.locator('#dock').is_visible()
+                            if scene=='flow':
+                                page.screenshot(path=f'/workspace/shared/Conceptly-finished-{width}.png')
+                            page.locator('#replay-course').click()
+                            assert page.evaluate("index===0 && !completed")
                         # Calculator and real image submission from the pointer pad.
                         page.goto(base+'/exam/physics/pressure');page.locator('.answer-canvas').wait_for()
                         page.locator('.exam-calculator summary').click();page.locator('.calc-expression').fill('12 × sin(30)');page.locator('.calc-expression').press('Enter')

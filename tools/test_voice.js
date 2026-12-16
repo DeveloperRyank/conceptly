@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
   let pending = null, clip = null;
   const sandbox = {
     window: {}, AbortSignal, SERVER_TTS: true, performance: {now: () => 1000},
-    setTimeout: () => {},clearTimeout: () => {}, csrfHeaders: x=>x,
+    setTimeout: (fn,ms) => {if(ms<4000)queueMicrotask(fn)},clearTimeout: () => {}, csrfHeaders: x=>x,
     URL: {createObjectURL: ()=>'blob:fixture',revokeObjectURL:()=>{}},
     fetch: () => new Promise(resolve=> { pending=resolve; }),
     Audio: class {
@@ -40,6 +40,10 @@ const assert = require('node:assert/strict');
   assert.equal(pending,firstRequest);
   pending({ok:false,status:429});
   await flush();
+  assert(!voice.isBlocked()&&!voice.isDone());
+  assert.notEqual(pending,firstRequest);
+  pending({ok:false,status:403});
+  await flush();
   assert(voice.isBlocked() && !voice.isDone());
   assert.equal(completed,0);
   voice.retry();
@@ -57,6 +61,28 @@ const assert = require('node:assert/strict');
   pending({ok:true,status:200,blob:async()=>({size:100,type:"audio/wav"})});
   await flush();
   assert.equal(completed,1);
+  voice.speak("Read the last line.",()=>completed++);
+  pending({ok:false,status:403});
+  await flush();
+  voice.finishAsText();
+  voice.finishAsText();
+  assert.equal(completed,2);
+  const requests=[];
+  sandbox.fetch=async (_,options)=>{
+    requests.push(JSON.parse(options.body).text);
+    if(requests.length===1)return new Promise(resolve=>{pending=resolve;});
+    if(requests.length===2)throw new TypeError("connection closed");
+    return {ok:true,status:200,blob:async()=>({size:100,type:"audio/mpeg"})};
+  };
+  voice.preload("First.");
+  voice.preload("Later.");
+  voice.speak("Now.",()=>completed++);
+  assert.deepEqual(requests,["First."]);
+  pending({ok:false,status:502});
+  await flush();
+  assert.deepEqual(requests,["First.","Now.","Now.","Later."]);
+  clip.onended();
+  assert.equal(completed,3);
   assert.equal(browserCalls,0);
   console.log('PASS audio clock: synthesis wait, pending pause, duration scaling, speed, pause/resume, completion');
 })();
