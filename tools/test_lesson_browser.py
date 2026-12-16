@@ -44,6 +44,13 @@ window.Audio=class {
 };
 '''
 
+def wait_for_clip(page):
+    for _ in range(60):
+        if page.evaluate("!!window.__clip?.onended && Voice.hasStarted()"):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("The voice did not start")
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         old=profile.DB_PATH;profile.DB_PATH=Path(tmp)/'browser.db';profile.init_db()
@@ -290,7 +297,7 @@ def main():
                             page.locator('#skip-lab').click()
                             assert not page.locator('.experiment').count()
                             page.evaluate("jump(course.length-1,course.at(-1).chunks.length-1)")
-                            page.wait_for_function("window.__clip?.onended && Voice.hasStarted()")
+                            wait_for_clip(page)
                             if scene=='flow':
                                 page.evaluate("window.__clip.onended()")
                             else:
@@ -298,7 +305,7 @@ def main():
                                 assert not page.locator('#read-line').count()
                                 assert not page.locator('#finish').is_visible()
                                 page.locator('#audio-retry').click()
-                                page.wait_for_function("window.__clip?.onended && Voice.hasStarted()")
+                                wait_for_clip(page)
                                 page.evaluate("window.__clip.onended()")
                             page.locator('#finish').wait_for(timeout=5000)
                             assert page.evaluate("!micOn && completed && Voice.isDone()")

@@ -333,7 +333,6 @@ class StructuredLessonTests(unittest.TestCase):
 
 class PlayerUpgradeTests(unittest.TestCase):
     def test_edge_recovers_without_replaying_partial_audio(self):
-        from edge_tts.exceptions import NoAudioReceived
         llm = tutor.llm
 
         async def turn(data, error=None):
@@ -344,12 +343,23 @@ class PlayerUpgradeTests(unittest.TestCase):
 
         with patch("edge_tts.Communicate") as speaker, patch("asyncio.sleep"):
             speaker.return_value.stream.side_effect = [
-                turn(None, NoAudioReceived("closed")),
                 turn(b"partial", TimeoutError()),
                 turn(b"complete"),
             ]
             self.assertEqual(llm._edge_synthesize("Hello", llm.EDGE_VOICE), (b"complete","audio/mpeg"))
-            self.assertEqual([call.args for call in speaker.call_args_list], [("Hello", llm.EDGE_VOICE)]*3)
+            self.assertEqual([call.args for call in speaker.call_args_list], [("Hello", llm.EDGE_VOICE)]*2)
+
+    def test_edge_groups_keep_line_order_and_frame_alignment(self):
+        lines = ["What changes?", "The speed increases."]
+        frame = b"\xff\xf3\x64" + bytes(141)
+        marks = [dict(text=lines[0],offset=0,duration=9000000),
+                 dict(text=lines[1],offset=10200000,duration=8000000)]
+        audio = frame*100
+        ends = tutor.llm._sentence_ends
+        self.assertEqual(ends(lines,marks,audio), [40*144,100*144])
+        self.assertIsNone(ends(lines,marks[::-1],audio))
+        self.assertIsNone(ends(lines,marks[:1],audio))
+        self.assertIsNone(ends(lines,marks,audio[:-1]))
 
     def test_reference_outage_never_switches_speaker(self):
         llm=tutor.llm

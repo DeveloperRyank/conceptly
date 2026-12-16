@@ -1568,6 +1568,20 @@ def tts():
     if not text:
         return jsonify({"error": "empty"}), 400
     try:
+        upcoming = data.get("upcoming")
+        if upcoming and llm.narrator() == "edge":
+            if not isinstance(upcoming, list) or len(upcoming) > 5 or not all(
+                    isinstance(line, str) and line.strip() for line in upcoming):
+                return jsonify(error="Invalid narration group"), 400
+            lines = [text, *upcoming]
+            if sum(map(len, lines)) > 850:
+                return jsonify(error="Narration group too long"), 400
+            audio, ends = llm.narrate_group(lines)
+            if not ends:
+                # Never let an ambiguous boundary play part of the next line.
+                return jsonify(error="Request individual lines"), 422
+            return app.response_class(audio, mimetype="audio/mpeg", headers={
+                "X-Narration-Ends": ",".join(map(str, ends))})
         audio, mime = llm.synthesize(text)
         return app.response_class(audio, mimetype=mime, headers={"Cache-Control":"private, no-store"})
     except llm.TtsWarming:

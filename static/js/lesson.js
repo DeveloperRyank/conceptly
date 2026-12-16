@@ -450,6 +450,26 @@ function playPart() {
   }
   const b = course[index];
   paint(b);
+  const ahead = [];
+  let left = 5;
+  for (let i = index; i < course.length && left; i++) {
+    const step = course[i];
+    for (
+      let j = i === index ? chunk + 1 : 0;
+      j < step.chunks.length && left;
+      j++
+    ) {
+      ahead.push(spokenMath(step.chunks[j]));
+      left--;
+    }
+    if (
+      (step.followUp && !step.predictionAsked) ||
+      step.challenge ||
+      step.scene
+    )
+      break;
+  }
+  Voice.plan([spokenMath(b.chunks[chunk] || b.title), ...ahead]);
   speakLine(
     b.chunks[chunk] || b.title,
     () => {
@@ -462,26 +482,8 @@ function playPart() {
     },
     b,
   );
-  // Start the current clip first. Queue the following spoken lines in order.
+  for (const line of ahead.slice(0, 2)) Voice.preload(line);
   prepareCheck(b);
-  let left = 2;
-  for (let i = index; i < course.length && left; i++) {
-    const step = course[i];
-    for (
-      let j = i === index ? chunk + 1 : 0;
-      j < step.chunks.length && left;
-      j++
-    ) {
-      Voice.preload(spokenMath(step.chunks[j]));
-      left--;
-    }
-    if (
-      (step.followUp && !step.predictionAsked) ||
-      step.challenge ||
-      step.scene
-    )
-      break;
-  }
 }
 let waiting = null;
 const check = byId("check"),
@@ -869,6 +871,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") jump(index - 1);
 });
 document.addEventListener("pointerdown", audioReady);
+window.onNarrationBuffer = (waiting) => {
+  if (reading && !paused) mode(waiting ? "Buffering" : "Speaking");
+};
 window.onNarrationBlocked = (permission) => {
   const retry = byId("audio-retry");
   mode("Paused");

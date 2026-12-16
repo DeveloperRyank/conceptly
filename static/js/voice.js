@@ -39,16 +39,46 @@ window.Voice = (() => {
   const queue = [];
   let busy = false;
   const active = (text) => current?.parts[current.index] === text;
+  let planned = [],
+    wakeRetry;
+  function groupFor(text) {
+    const at = planned.indexOf(text);
+    const group = [text];
+    let length = text.length;
+    if (at < 0) return group;
+    for (const next of planned.slice(at + 1, at + 6)) {
+      if (
+        !next ||
+        clips.has(next) ||
+        group.includes(next) ||
+        next.length > 450 ||
+        length + next.length > 850
+      )
+        break;
+      group.push(next);
+      length += next.length;
+    }
+    return group;
+  }
+  function storeClip(text, blob) {
+    if (!clips.has(text)) clips.set(text, URL.createObjectURL(blob));
+    while (clips.size > 64) forget(clips.keys().next().value);
+    return clips.get(text);
+  }
   async function request(text) {
     if (!available()) throw Error("Narration is unavailable.");
-    const delays = [550, 1400, 3000];
+    if (clips.has(text)) return clips.get(text);
+    let group = groupFor(text);
+    const delays = [800, 1800, 3500, 7000, 12000];
     for (let attempt = 0; ; attempt++) {
       let transient = true;
       try {
         const response = await fetch("/api/tts", {
           method: "POST",
           headers: csrfHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ text }),
+          body: JSON.stringify(
+            group.length > 1 ? { text, upcoming: group.slice(1) } : { text },
+          ),
           signal: AbortSignal.timeout(
             typeof VOICE_SPACE !== "undefined" && VOICE_SPACE ? 40000 : 27000,
           ),
@@ -57,19 +87,43 @@ window.Voice = (() => {
           const blob = await response.blob();
           if (!blob.size || !blob.type.startsWith("audio/"))
             throw Error("Invalid narration clip.");
-          const url = URL.createObjectURL(blob);
-          clips.set(text, url);
-          while (clips.size > 20) forget(clips.keys().next().value);
-          return url;
+          const offsets = response.headers?.get("X-Narration-Ends");
+          if (!offsets) return storeClip(text, blob);
+          const ends = offsets.split(",").map(Number);
+          if (
+            ends.length !== group.length ||
+            ends.at(-1) !== blob.size ||
+            !ends.every((n, i) => Number.isInteger(n) && n > (ends[i - 1] || 0))
+          )
+            throw Error("Invalid narration timing");
+          ends.forEach((end, i) =>
+            storeClip(group[i], blob.slice(ends[i - 1] || 0, end, blob.type)),
+          );
+          return clips.get(text);
+        }
+        if (response.status === 422 && group.length > 1) {
+          group = [text];
+          continue;
         }
 
         transient =
           [204, 408, 429].includes(response.status) || response.status >= 500;
         throw Error("Narration could not load.");
       } catch (error) {
-        if (!transient || attempt >= delays.length || !active(text))
-          throw error;
-        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+        if (!transient || !active(text)) throw error;
+        window.onNarrationBuffer?.(true);
+        // Back off during an outage. A new question or jump cancels the wait.
+        await new Promise((resolve) => {
+          const timer = setTimeout(
+            resolve,
+            delays[Math.min(attempt, delays.length - 1)],
+          );
+          wakeRetry = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        wakeRetry = null;
         if (!active(text)) throw error;
       }
     }
@@ -113,6 +167,7 @@ window.Voice = (() => {
   }
   function cancel() {
     current = null;
+    wakeRetry?.();
     stop();
     paused = blocked = started = false;
   }
@@ -154,7 +209,10 @@ window.Voice = (() => {
       /* A failed visual meter must not stop audio. */
     }
     el.onplaying = () => {
-      if (el === audio) started = true;
+      if (el === audio) {
+        started = true;
+        window.onNarrationBuffer?.(false);
+      }
     };
     el.onerror = () => {
       if (el === audio) failed(job);
@@ -203,6 +261,9 @@ window.Voice = (() => {
     speak,
     cancel,
     preload,
+    plan(lines) {
+      planned = lines;
+    },
     retry,
     available,
     elapsed,

@@ -803,7 +803,7 @@ def _pcm_to_wav(pcm, rate):
     return buf.getvalue()
 
 
-async def _edge_clip(text, voice):
+async def _edge_clip(text, voice, boundaries=None):
     """Only publish a completed turn. Partial MP3s cannot be spliced on retry."""
     import asyncio
     import logging
@@ -813,9 +813,9 @@ async def _edge_clip(text, voice):
 
     # Own the retry budget here. The library's default retry loop can spend
     # the whole HTTP deadline sleeping or closing the previous socket.
-    for attempt in range(4):
+    for attempt in range(2):
         started = time.monotonic()
-        chunks = []
+        chunks, marks = [], []
         try:
             stream = edge_tts.Communicate(
                 text, voice, rate=NARRATION_RATE, pitch="+0Hz",
@@ -824,23 +824,74 @@ async def _edge_clip(text, voice):
             async for chunk in stream.stream():
                 if chunk["type"] == "audio":
                     chunks.append(chunk["data"])
+                elif chunk["type"] == "SentenceBoundary":
+                    marks.append(chunk)
             mp3 = b"".join(chunks)
             if not mp3:
                 raise NoAudioReceived("Empty voice response")
+            if boundaries is not None:
+                boundaries.extend(marks)
             return mp3, "audio/mpeg"
         except (NoAudioReceived, IncompleteAudio, WebSocketError,
                 aiohttp.ClientConnectionError, TimeoutError) as exc:
             logging.getLogger(__name__).warning(
                 "Narration attempt=%d reason=%s partial=%s elapsed=%.2f",
                 attempt + 1, type(exc).__name__, bool(chunks), time.monotonic() - started)
-            if attempt == 3:
+            if attempt:
                 raise
-            await asyncio.sleep((0.25, 0.65, 1.25)[attempt])
+            await asyncio.sleep(1.0)
 
 
 def _edge_synthesize(text, voice):
     import asyncio
     return asyncio.run(asyncio.wait_for(_edge_clip(text, voice), timeout=23))
+
+
+def _sentence_ends(lines, marks, audio):
+    """Split only at confirmed sentence gaps on complete Edge CBR MP3 frames."""
+    def words(value):
+        return re.sub(r"[^\w]", "", value.casefold())
+
+    # Edge's 24 kHz MPEG-2 Layer III 48 kbps stream has 144 bytes / 24 ms.
+    frame = 144
+    if len(audio) % frame or audio[:3] != b"\xff\xf3\x64":
+        return None
+    ends = []
+    index = 0
+    for line in lines:
+        target = words(line)
+        joined = ""
+        if not target:
+            return None
+        while index < len(marks) and joined != target:
+            joined += words(marks[index]["text"])
+            index += 1
+            if not target.startswith(joined):
+                return None
+        if joined != target:
+            return None
+        if index < len(marks):
+            prev = marks[index-1]
+            stop = prev["offset"] + prev["duration"]
+            start = marks[index]["offset"]
+            if start < stop:
+                return None
+            cut = round((start + stop) / (2 * 240000)) * frame
+            if cut <= (ends[-1] if ends else 0) or audio[cut:cut+3] != audio[:3]:
+                return None
+            ends.append(cut)
+    if index != len(marks) or len(ends) != len(lines)-1:
+        return None
+    return ends + [len(audio)]
+
+
+def narrate_group(lines):
+    """One voice connection for consecutive lines, still individually playable."""
+    import asyncio
+    marks = []
+    text = " ".join(line if line.endswith((".", "?", "!")) else line + "." for line in lines)
+    audio, _ = asyncio.run(asyncio.wait_for(_edge_clip(text, EDGE_VOICE, marks), timeout=23))
+    return audio, _sentence_ends(lines, marks, audio)
 
 
 def _gemini_synthesize(text, voice):

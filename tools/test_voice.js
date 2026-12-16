@@ -77,6 +77,24 @@ const assert = require('node:assert/strict');
   assert.deepEqual(requests,["First.","Now.","Now.","Later."]);
   clip.onended();
   assert.equal(completed,2);
+  let attempts=0;
+  sandbox.fetch=async (_,options)=>{
+    assert.deepEqual(JSON.parse(options.body),{text:"A.",upcoming:["B.","C."]});
+    if(++attempts<4)return {ok:false,status:502};
+    return {ok:true,status:200,headers:{get:()=>"3,6,9"},blob:async()=>new Blob(["abcdefghi"],{type:"audio/mpeg"})};
+  };
+  voice.plan(["A.","B.","C."]);
+  voice.speak("A.",()=>completed++);
+  voice.preload("B.");
+  voice.preload("C.");
+  await flush();
+  clip.onended();
+  for(const line of ["B.","C."]){
+    voice.speak(line,()=>completed++);
+    clip.onended();
+  }
+  assert.equal(attempts,4);
+  assert.equal(completed,5);
   assert.equal(browserCalls,0);
   console.log('PASS audio clock: synthesis wait, pending pause, duration scaling, speed, pause/resume, completion');
 })();
