@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conceptly Motion Demo - Refraction of Light</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600&family=DM+Sans:wght@400;500&display=swap">
+<style>
+:root{--navy:#0B1730;--cream:#F6F3EE;--coral:#FF796C;--blue:#39DCC0;--orange:#FFBA92;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{height:100%}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:radial-gradient(120% 90% at 50% 30%,#16294f,var(--navy) 70%);color:var(--cream);font:400 16px/1.4 "DM Sans",system-ui,sans-serif;display:flex;flex-direction:column}
+svg{width:100%;height:auto;max-height:60vh;display:block}
+#controls{display:flex;gap:12px;justify-content:center;padding:16px;flex-wrap:wrap}
+button{background:linear-gradient(180deg,rgba(246,243,238,.1),rgba(246,243,238,.02)),#101f40;color:var(--cream);border:0;border-radius:8px;padding:10px 16px;font:500 14px/1 "DM Sans",system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(246,243,238,.16),0 8px 20px -8px #000;transition:transform .15s}
+button:active{transform:scale(.97)}button:focus-visible{outline:2px solid var(--coral);outline-offset:3px}
+button.secondary{background:rgba(246,243,238,.08)}input[type=range]{width:200px;accent-color:var(--coral)}
+#status{font-size:13px;color:rgba(246,243,238,.55);text-align:center;padding:8px}
+#info{display:flex;gap:24px;justify-content:center;padding:16px;flex-wrap:wrap;font-size:14px}
+.value{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:600;color:var(--coral)}
+</style>
+</head>
+<body>
+<h2 style="text-align:center;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:600;margin:16px 0">Refraction of Light - Snell's Law</h2>
+<p style="text-align:center;color:rgba(246,243,238,0.6);margin:-8px 0 16px">Drag the coral handle on the incident ray to change the angle of incidence</p>
+<svg id="svg" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Refraction of light diagram with interactive angle handle"></svg>
+<div id="info">
+  <div>n₁ (air) = <span class="value" id="n1-display">1.00</span></div>
+  <div>n₂ (glass) = <span class="value" id="n2-display">1.50</span></div>
+  <div>θ₁ (incident) = <span class="value" id="theta1-display">30.0°</span></div>
+  <div>θ₂ (refracted) = <span class="value" id="theta2-display">19.5°</span></div>
+  <div id="critical-display" style="color:var(--orange);display:none">Total Internal Reflection!</div>
+</div>
+<div id="controls">
+  <label>n₁: <input type="range" id="n1" min="1.0" max="2.0" step="0.01" value="1.0"></label>
+  <label>n₂: <input type="range" id="n2" min="1.0" max="2.5" step="0.01" value="1.5"></label>
+  <button id="resetBtn" class="secondary">Reset to 30°</button>
+</div>
+<div id="status">Drag the coral handle on the incident ray arc to change θ₁</div>
+<script type="module">
+import { MotionEngine } from '../motion/engine.js';
+import { RefractionScene } from '../motion/refraction.js';
+
+const svg = document.getElementById('svg');
+const engine = new MotionEngine(svg);
+const scene = new RefractionScene(engine);
+
+// Build the scene
+engine.buildScene("physics_diagram", []);
+scene.build(1.0, 1.5);
+
+// Create initial rays at 30 degrees
+scene.updateRays(30);
+
+// Create interactive angle handle
+scene.createAngleHandle("angle-handle", "theta1", 0, 90, 1, 30);
+
+// Update displays
+function updateDisplays(theta1, result) {
+  document.getElementById('theta1-display').textContent = theta1.toFixed(1) + '°';
+  document.getElementById('n1-display').textContent = scene.n1.toFixed(2);
+  document.getElementById('n2-display').textContent = scene.n2.toFixed(2);
+  
+  if (result.critical) {
+    document.getElementById('theta2-display').textContent = 'TIR';
+    document.getElementById('critical-display').style.display = 'block';
+  } else {
+    document.getElementById('theta2-display').textContent = result.theta2.toFixed(1) + '°';
+    document.getElementById('critical-display').style.display = 'none';
+  }
+}
+
+// Initial display
+const initialResult = scene.calculateTheta2(30);
+updateDisplays(30, initialResult);
+
+// n1 slider
+document.getElementById('n1').addEventListener('input', (e) => {
+  scene.n1 = parseFloat(e.target.value);
+  const theta1 = scene.theta1;
+  scene.updateRays(theta1);
+  updateDisplays(theta1, scene.calculateTheta2(theta1));
+});
+
+// n2 slider
+document.getElementById('n2').addEventListener('input', (e) => {
+  scene.n2 = parseFloat(e.target.value);
+  const theta1 = scene.theta1;
+  scene.updateRays(theta1);
+  updateDisplays(theta1, scene.calculateTheta2(theta1));
+});
+
+// Reset button
+document.getElementById('resetBtn').onclick = () => {
+  document.getElementById('n1').value = 1.0;
+  document.getElementById('n2').value = 1.5;
+  scene.n1 = 1.0;
+  scene.n2 = 1.5;
+  scene.updateRays(30);
+  updateDisplays(30, scene.calculateTheta2(30));
+};
+
+// Test specific values
+function testValues() {
+  const testCases = [
+    { n1: 1.0, n2: 1.5, theta1: 40, expectedTheta2: 25.4 },
+    { n1: 1.5, n2: 1.0, theta1: 42, expectedTheta2: null }, // TIR
+    { n1: 1.5, n2: 1.0, theta1: 41.8, expectedTheta2: 90 }, // Critical angle
+  ];
+  
+  console.log('Running accuracy tests...');
+  testCases.forEach(tc => {
+    const scene2 = new RefractionScene(engine);
+    scene2.build(tc.n1, tc.n2);
+    const result = scene2.calculateTheta2(tc.theta1);
+    if (tc.expectedTheta2 === null) {
+      console.assert(result.critical === true, `TIR test failed for ${tc.theta1}°`);
+      console.log(`✓ TIR at ${tc.theta1}° (n1=${tc.n1}, n2=${tc.n2})`);
+    } else {
+      console.assert(Math.abs(result.theta2 - tc.expectedTheta2) < 0.2, 
+        `Expected ${tc.expectedTheta2}°, got ${result.theta2.toFixed(1)}°`);
+      console.log(`✓ ${tc.theta1}° → ${result.theta2.toFixed(1)}° (expected ${tc.expectedTheta2}°)`);
+    }
+  });
+  console.log('Accuracy tests complete');
+}
+
+// Run tests on load
+testValues();
+
+const status = document.getElementById('status');
+status.textContent = "Drag the coral handle on the incident ray arc to change θ₁";
+</script>
+</body>
+</html>

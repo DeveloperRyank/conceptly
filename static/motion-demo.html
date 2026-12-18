@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conceptly Motion Demo - Number Line</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600&family=DM+Sans:wght@400;500&display=swap">
+<style>
+:root{--navy:#0B1730;--cream:#F6F3EE;--coral:#FF796C;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{height:100%}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:radial-gradient(120% 90% at 50% 30%,#16294f,var(--navy) 70%);color:var(--cream);font:400 16px/1.4 "DM Sans",system-ui,sans-serif;display:flex;flex-direction:column}
+svg{width:100%;height:auto;max-height:60vh;display:block}
+#controls{display:flex;gap:12px;justify-content:center;padding:16px;flex-wrap:wrap}
+button{background:linear-gradient(180deg,rgba(246,243,238,.1),rgba(246,243,238,.02)),#101f40;color:var(--cream);border:0;border-radius:8px;padding:10px 16px;font:500 14px/1 "DM Sans",system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(246,243,238,.16),0 8px 20px -8px #000;transition:transform .15s}
+button:active{transform:scale(.97)}button:focus-visible{outline:2px solid var(--coral);outline-offset:3px}
+button.secondary{background:rgba(246,243,238,.08)}input[type=range]{width:240px;accent-color:var(--coral)}
+#status{font-size:13px;color:rgba(246,243,238,.55);text-align:center;padding:8px}
+#timeline{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px;max-width:800px;margin:0 auto}
+.seg{padding:4px 10px;border-radius:4px;font-size:12px;background:rgba(11,23,48,.8);border:1px solid rgba(246,243,238,.15)}
+.seg.current{background:rgba(255,121,108,.15);border-color:rgba(255,121,108,.4)}
+.seg.done{background:rgba(57,220,192,.15);border-color:rgba(57,220,192,.4)}
+</style>
+</head>
+<body>
+<h2 style="text-align:center;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:600;margin:16px 0">Number Line: Multiplying by Negative One</h2>
+<svg id="svg" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Number line lesson on multiplying by negative one"></svg>
+<div id="timeline" role="list" aria-label="Lesson timeline"></div>
+<div id="controls">
+  <button id="playBtn">Play</button>
+  <button id="pauseBtn" class="secondary">Pause</button>
+  <button id="seek0" class="secondary">0%</button>
+  <button id="seek25" class="secondary">25%</button>
+  <button id="seek50" class="secondary">50%</button>
+  <button id="seek75" class="secondary">75%</button>
+  <button id="seek100" class="secondary">100%</button>
+  <label>Speed: <input type="range" id="rate" min="0.5" max="2" step="0.1" value="1"></label>
+</div>
+<div id="status">Ready</div>
+<script type="module">
+import { MotionEngine } from '../motion/engine.js';
+
+const svg = document.getElementById('svg');
+const engine = new MotionEngine(svg);
+
+// Number line lesson timeline (matches conceptly-motion-example.html)
+const timeline = [
+  // Sentence 0: "Imagine zero is your home."
+  { at: 0, id: "number-line", action: "draw", params: { type: "number_line", range: [-6, 6] }, duration: 2, sentenceStart: 0, sentenceEnd: 3 },
+  { at: 0, id: "house", action: "draw", params: { type: "house", atX: 500, atY: 330 }, duration: 1.5, sentenceStart: 0, sentenceEnd: 3 },
+
+  // Sentence 1: "Move forward, and you are having."
+  { at: 1, id: "having-arrow", action: "draw", params: { type: "arrow", fromX: 500+75*2, fromY: 176, toX: 500+75*4, toY: 176, color: "#F6F3EE", width: 3 }, duration: 1.5, sentenceStart: 3, sentenceEnd: 5.5 },
+  { at: 1, id: "having-label", action: "write", params: { atX: 500+75*3, atY: 150, text: "having", color: "#F6F3EE", size: 30 }, duration: 1, sentenceStart: 3, sentenceEnd: 5.5 },
+
+  // Sentence 2: "Move backward, and you are owing."
+  { at: 2, id: "owing-arrow", action: "draw", params: { type: "arrow", fromX: 500+75*(-2), fromY: 176, toX: 500+75*(-4), toY: 176, color: "#F6F3EE", width: 3 }, duration: 1.5, sentenceStart: 5.5, sentenceEnd: 8 },
+  { at: 2, id: "owing-label", action: "write", params: { atX: 500+75*(-3), atY: 150, text: "owing", color: "#F6F3EE", size: 30 }, duration: 1, sentenceStart: 5.5, sentenceEnd: 8 },
+
+  // Sentence 3: "Three steps forward, and you have three."
+  { at: 3, id: "dot-3", action: "draw", params: { type: "dot", atX: 500+75*3, atY: 330, color: "#FF796C", radius: 10 }, duration: 1, sentenceStart: 8, sentenceEnd: 10.5 },
+  { at: 3, id: "have-3", action: "write", params: { atX: 500+75*3, atY: 296, text: "you have 3", color: "#FF796C", size: 17 }, duration: 1, sentenceStart: 8, sentenceEnd: 10.5 },
+
+  // Sentence 4: "Three steps backward, and you owe three."
+  { at: 4, id: "dot--3", action: "draw", params: { type: "dot", atX: 500+75*(-3), atY: 330, color: "#8d97ad", radius: 10 }, duration: 1, sentenceStart: 10.5, sentenceEnd: 13 },
+  { at: 4, id: "owe-3", action: "write", params: { atX: 500+75*(-3), atY: 296, text: "you owe 3", color: "rgba(246,243,238,0.7)", size: 17 }, duration: 1, sentenceStart: 10.5, sentenceEnd: 13 },
+
+  // Sentence 5: "Now, here is the key idea. Multiplication is an instruction."
+  { at: 5, id: "annotations", action: "clear", params: { keep: ["number-line", "house"] }, duration: 1, sentenceStart: 13, sentenceEnd: 15.5 },
+  { at: 5, id: "instruction", action: "write", params: { type: "instruction", at: [500, 100], text: "multiplication is an instruction", size: 30 }, duration: 1.5, sentenceStart: 13, sentenceEnd: 15.5 },
+
+  // Sentence 6: "Multiply by two, and every distance from home doubles."
+  { at: 6, id: "times-2", action: "write", params: { type: "instruction", at: [500, 176], text: "× 2", size: 42 }, duration: 1, sentenceStart: 15.5, sentenceEnd: 18 },
+  { at: 6, id: "dot-3-move", action: "move", params: { from: 3, to: 6, ease: "ease", arcHeight: 0 }, duration: 2, sentenceStart: 15.5, sentenceEnd: 18 },
+
+  // Sentence 7: "Multiply by negative one, and you keep the distance, but flip to the other side of home."
+  { at: 7, id: "times-2-fade", action: "fade", params: {}, duration: 0.5, sentenceStart: 18, sentenceEnd: 21 },
+  { at: 7, id: "times-neg1", action: "write", params: { type: "instruction", at: [500, 176], text: "× (-1)", size: 42 }, duration: 0.5, sentenceStart: 18, sentenceEnd: 21 },
+  { at: 7, id: "dot-flip1", action: "move", params: { from: 6, to: 3, ease: "ease" }, duration: 1, sentenceStart: 18, sentenceEnd: 21 },
+  { at: 7, id: "dot-flip2", action: "move", params: { from: 3, to: -3, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 18, sentenceEnd: 21 },
+  { at: 7, id: "brace-left", action: "brace", params: { fromX: 500+75*(-3), fromY: 330, toX: 500, toY: 330, color: "rgba(246,243,238,0.65)", width: 2 }, duration: 1.5, sentenceStart: 18, sentenceEnd: 21 },
+  { at: 7, id: "brace-right", action: "brace", params: { fromX: 500, fromY: 330, toX: 500+75*3, toY: 330, color: "rgba(246,243,238,0.65)", width: 2 }, duration: 1.5, sentenceStart: 18, sentenceEnd: 21 },
+
+  // Sentence 8: "Watch it work on any point. Five becomes negative five, and negative two becomes two."
+  { at: 8, id: "dot-5", action: "draw", params: { type: "dot", atX: 500+75*5, atY: 330, color: "#F6F3EE", radius: 8 }, duration: 0.5, sentenceStart: 21, sentenceEnd: 24 },
+  { at: 8, id: "dot--2", action: "draw", params: { type: "dot", atX: 500+75*(-2), atY: 330, color: "#F6F3EE", radius: 8 }, duration: 0.5, sentenceStart: 21, sentenceEnd: 24 },
+  { at: 8, id: "dot-5-move", action: "move", params: { from: 5, to: -5, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 21, sentenceEnd: 24 },
+  { at: 8, id: "dot--2-move", action: "move", params: { from: -2, to: 2, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 21, sentenceEnd: 24 },
+
+  // Sentence 9: "That is all a negative sign does. It turns you around, through home."
+  { at: 9, id: "brace-pulse", action: "pulse", params: {}, duration: 1.5, sentenceStart: 24, sentenceEnd: 27 },
+  { at: 9, id: "house-glow", action: "focus", params: { id: "house" }, duration: 1.5, sentenceStart: 24, sentenceEnd: 27 },
+];
+
+// Build scene and render timeline UI
+engine.buildScene("number_line", timeline);
+renderTimeline();
+
+// Controls
+const playBtn = document.getElementById('playBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const rateInput = document.getElementById('rate');
+const status = document.getElementById('status');
+const timelineEl = document.getElementById('timeline');
+
+let audio = null;
+let isPlaying = false;
+
+function renderTimeline() {
+  const sentences = [
+    "Imagine zero is your home.",
+    "Move forward, and you are having.",
+    "Move backward, and you are owing.",
+    "Three steps forward, and you have three.",
+    "Three steps backward, and you owe three.",
+    "Now, here is the key idea. Multiplication is an instruction.",
+    "Multiply by two, and every distance from home doubles.",
+    "Multiply by negative one, and you keep the distance, but flip to the other side of home.",
+    "Watch it work on any point. Five becomes negative five, and negative two becomes two.",
+    "That is all a negative sign does. It turns you around, through home."
+  ];
+  timelineEl.innerHTML = '';
+  sentences.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = 'seg';
+    div.dataset.step = i;
+    div.textContent = `${i+1}. ${s.slice(0,40)}...`;
+    timelineEl.appendChild(div);
+  });
+}
+
+function updateTimeline(currentTime) {
+  const total = engine.getDuration();
+  const p = total > 0 ? currentTime / total : 0;
+  const step = Math.min(Math.floor(p * 10), 9);
+  document.querySelectorAll('#timeline .seg').forEach((seg, i) => {
+    seg.classList.remove('current', 'done');
+    if (i < step) seg.classList.add('done');
+    else if (i === step) seg.classList.add('current');
+  });
+}
+
+async function initAudio() {
+  if (audio) return audio;
+  audio = new Audio();
+  // Create a simple synthetic audio for demo (silence with proper duration)
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const duration = engine.getDuration();
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * duration, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  // Add tiny beeps at sentence boundaries for demo
+  for (let i = 0; i < 10; i++) {
+    const start = Math.floor(i * duration / 10 * ctx.sampleRate);
+    for (let j = 0; j < 100; j++) {
+      if (start + j < data.length) data[start + j] = 0.1 * Math.sin(2 * Math.PI * 440 * j / ctx.sampleRate);
+    }
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(ctx.destination);
+  // Create a MediaStreamDestination to use as audio source
+  const dest = ctx.createMediaStreamDestination();
+  source.connect(dest);
+  audio = new Audio();
+  audio.srcObject = dest.stream;
+  audio.playbackRate = 1;
+  // Start source when play is called
+  audio._source = source;
+  audio._ctx = ctx;
+  return audio;
+}
+
+async function play() {
+  if (!audio) await initAudio();
+  audio._source.start(0);
+  audio.play();
+  engine.play(audio);
+  isPlaying = true;
+  playBtn.disabled = true;
+  pauseBtn.disabled = false;
+  status.textContent = "Playing...";
+  tick();
+}
+
+function pause() {
+  if (audio) audio.pause();
+  engine.pause();
+  isPlaying = false;
+  playBtn.disabled = false;
+  pauseBtn.disabled = true;
+  status.textContent = `Paused at ${engine.getCurrentTime().toFixed(1)}s`;
+}
+
+function tick() {
+  if (!isPlaying) return;
+  const t = engine.getCurrentTime();
+  updateTimeline(t);
+  status.textContent = `Playing: ${t.toFixed(1)}s / ${engine.getDuration().toFixed(1)}s`;
+  if (t >= engine.getDuration() - 0.1) {
+    isPlaying = false;
+    playBtn.disabled = false;
+    pauseBtn.disabled = true;
+    status.textContent = "Finished";
+    return;
+  }
+  requestAnimationFrame(tick);
+}
+
+function seek(pct) {
+  const time = engine.getDuration() * pct;
+  engine.seek(time);
+  if (audio) {
+    audio.currentTime = time;
+  }
+  updateTimeline(time);
+  status.textContent = `Seeked to ${time.toFixed(1)}s (${Math.round(pct*100)}%)`;
+}
+
+// Event listeners
+playBtn.onclick = play;
+pauseBtn.onclick = pause;
+document.getElementById('seek0').onclick = () => seek(0);
+document.getElementById('seek25').onclick = () => seek(0.25);
+document.getElementById('seek50').onclick = () => seek(0.5);
+document.getElementById('seek75').onclick = () => seek(0.75);
+document.getElementById('seek100').onclick = () => seek(1);
+rateInput.oninput = (e) => engine.setRate(parseFloat(e.target.value));
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); isPlaying ? pause() : play(); }
+  if (e.code === 'ArrowRight') seek(Math.min(1, engine.getCurrentTime()/engine.getDuration() + 0.1));
+  if (e.code === 'ArrowLeft') seek(Math.max(0, engine.getCurrentTime()/engine.getDuration() - 0.1));
+});
+
+// Resume audio context on user interaction
+document.addEventListener('pointerdown', () => {
+  if (audio?._ctx?.state === 'suspended') audio._ctx.resume();
+}, { once: true });
+
+status.textContent = "Ready - Click Play to start";
+</script>
+</body>
+</html>
