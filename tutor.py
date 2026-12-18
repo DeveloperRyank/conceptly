@@ -1676,6 +1676,32 @@ def generate_lesson(subject, topic, example_questions, adapt_context, concept_li
                                    evidence, slugs, subject, gate)
 
 
+def _fallback_basic_lesson(subject, topic, concept_list, topic_name):
+    """Create a basic lesson from concept map when LLM is unavailable."""
+    from concepts import concepts_for
+    topic_concepts = concepts_for(subject, topic)
+    if not topic_concepts:
+        topic_concepts = [{"slug": c["slug"], "name": c.get("name", c["slug"])} for c in (concept_list or [])]
+    
+    steps = []
+    for i, concept in enumerate(topic_concepts):
+        slug = concept["slug"]
+        name = concept.get("name", slug.replace("_", " ").title())
+        steps.append({
+            "concept": slug,
+            "narration": f"Let us learn about {name.lower()}. This is a key concept in {topic_name}.",
+            "actions": [
+                {"op": "write", "text": name, "id": f"intro-{i}", "row": 0},
+                {"op": "write", "text": f"Key idea: {name}", "id": f"explain-{i}", "row": 2}
+            ],
+            "checkpoint": {"concept": slug, "predict": True}
+        })
+    return {
+        "title": topic_name,
+        "steps": steps
+    }
+
+
 def _refraction_material():
     from pathlib import Path
     return json.loads((Path(__file__).parent / "data/teaching/refraction.json").read_text(encoding="utf-8"))
@@ -1714,7 +1740,14 @@ def _generate_lesson(subject, topic, example_questions, adapt_context, concept_l
     last_err = None
     deadline = time.time() + LESSON_BUDGET
     for _ in range(2):
-        raw = _generate_lesson_draft(system, json.dumps(context, ensure_ascii=False), deadline)
+        try:
+            raw = _generate_lesson_draft(system, json.dumps(context, ensure_ascii=False), deadline)
+        except RuntimeError as exc:
+            # No API keys available - fall back to basic lesson from concept map
+            if "Configure OPENROUTER_API_KEY" in str(exc) or "Configure GEMINI_API_KEY" in str(exc):
+                logging.getLogger(__name__).warning("LLM unavailable, using fallback lesson for %s/%s", subject, topic)
+                return _fallback_basic_lesson(subject, topic, concept_list, topic_name)
+            raise
         try:
             reply = _structured_lesson_script(raw, topic_name, reference_answers)
             script = normalize_script(reply, slugs, speech_durations(narration_lines(reply)),
@@ -1727,8 +1760,6 @@ def _generate_lesson(subject, topic, example_questions, adapt_context, concept_l
             return _personalize_lesson(_illustrate_lesson(script, subject, topic, concept_list), evidence, slugs, subject, gate)
         logging.getLogger(__name__).warning("Lesson draft %s/%s rejected: %s", subject, topic,
                                             "; ".join(problems[:8]))
-        # Say exactly what is still wrong after the repairs, to the same prompt that
-        # produced it. Anything normalize_script could fix silently is not worth a round trip.
         last_err = ValueError("unplayable lesson script: " + "; ".join(problems[:6]))
         context["previous_validation_errors"] = problems[:12]
     raise last_err or ValueError("lesson generation failed")
