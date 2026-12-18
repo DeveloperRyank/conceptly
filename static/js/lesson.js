@@ -496,6 +496,17 @@ function dismissCheck() {
   answer.value = "";
   questionId = null;
 }
+// Pause mic when typing in answer box, resume on blur
+answer.addEventListener("focus", () => {
+  if (micOn && orb.dataset.mode === "Answering") {
+    endMic();
+  }
+});
+answer.addEventListener("blur", () => {
+  if (!micOn && orb.dataset.mode === "Answering" && waiting && waiting.kind !== "explore") {
+    startConversation();
+  }
+});
 function setChecking(busy) {
   answer.readOnly = busy;
   byId("submit-answer").disabled = busy;
@@ -513,7 +524,12 @@ function hold(b, question, kind, original = question) {
         ? "Continue"
         : "Skip";
   check.hidden = false;
-  mode(micOn ? "Listening" : "Ready");
+  // Answer mode: when a question is pending, orb shows "Answering"
+  if (kind !== "explore") {
+    mode("Answering");
+  } else {
+    mode(micOn ? "Listening" : "Ready");
+  }
   fitBoard();
 }
 function finishLesson() {

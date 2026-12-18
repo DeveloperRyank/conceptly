@@ -194,11 +194,16 @@ let lastHeard = "",
   lastHeardAt = 0,
   spokenLine = "";
 const recentlySpoken = [];
+let answeringMode = false;
 function rememberNarration(line) {
   if (spokenLine)
     recentlySpoken.unshift({ line: spokenLine, at: performance.now() });
   recentlySpoken.length = Math.min(3, recentlySpoken.length);
   spokenLine = line;
+}
+// Detect if we're in answering mode (waiting for student answer)
+function isAnsweringMode() {
+  return orb.dataset.mode === "Answering";
 }
 function hearSpeech(raw, confidence) {
   if (
@@ -237,6 +242,12 @@ function hearSpeech(raw, confidence) {
     })
   )
     return;
+  // Handle submit command in answering mode
+  if (isAnsweringMode() && /^submit$/.test(words)) {
+    const form = document.getElementById("check");
+    if (form && !form.hidden) form.requestSubmit();
+    return;
+  }
   const answering = waiting && waiting.kind !== "explore";
   if (!answering && !questionIntent(text)) return;
   if (
@@ -246,6 +257,15 @@ function hearSpeech(raw, confidence) {
     return;
   lastHeard = words;
   lastHeardAt = performance.now();
+  // In answering mode: capture one utterance, put in answer box, stop listening
+  if (isAnsweringMode()) {
+    const ans = document.getElementById("answer");
+    if (ans && !ans.hidden) {
+      ans.value = text;
+      endMic();
+      return;
+    }
+  }
   askTutor(text, "speech");
 }
 function questionIntent(text) {
