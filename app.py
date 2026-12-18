@@ -984,9 +984,9 @@ def lesson(subject, topic):
         review_notes=notes.review_notes(subject, topic) if status != "ready" else "",
         status=status,
         error=error,
-        practice_steps=[dict(question=row["question"], answer=row["reference_answer"])
+        practice_steps=[dict(question=row["question"], answer=row["reference_answer"], concept=row.get("concept"))
                         for row in classifier.questions_for_topic(subject, topic)
-                        if row.get("reference_answer")][:2],
+                        if row.get("reference_answer") and row.get("concept")][:5],
         whisper_enabled=os.getenv("WHISPER_URL", "").startswith("https://"),
         lesson_revision=hashlib.sha256(_lesson_sig(subject, topic).encode()).hexdigest(),
         voice_space=bool(llm.SPACE_TOKEN), server_tts=llm.tts_available(),

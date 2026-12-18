@@ -949,26 +949,48 @@ function retryButton(label) {
 // review as a generated lesson or mark the full lesson complete.
 function openReview(message, pending = false) {
   if (cacheRead(keyLesson)?.steps?.length) return failed(message);
-  const steps = [];
-  let title = REVIEW_TITLE;
-  for (const line of REVIEW_NOTES.split(/\n+/)) {
-    const text = line.trim();
-    if (!text) continue;
-    if (text.startsWith("#")) {
-      title = text.replace(/^#+\s*/, "");
-      continue;
-    }
-    for (const sentence of text.split(/(?<=[.!?])\s+/)) {
-      steps.push({
-        narration: sentence,
-        title: "Review · " + title,
-        actions: [{ op: "write", text: sentence }],
-      });
-    }
+
+  // Build review steps from practice questions with concepts (real questions only)
+  const reviewSteps = [];
+  for (const p of PRACTICE) {
+    if (!p.question || !p.concept) continue;
+    reviewSteps.push({
+      narration: p.question,
+      title: "Review · " + (CONCEPT_NAMES[p.concept] || p.concept),
+      concept: p.concept,
+      checkpoint: { concept: p.concept, predict: true },
+      actions: [{ op: "write", text: p.question }],
+      followUp: "Explain your reasoning for this answer.",
+    });
   }
-  if (!steps.length && !PRACTICE.length) return failed(message);
-  reviewing = true;
-  load({ title: REVIEW_TITLE, steps });
+
+  // If no practice questions with concepts, fall back to a minimal review
+  if (!reviewSteps.length) {
+    const steps = [];
+    let title = REVIEW_TITLE;
+    for (const line of REVIEW_NOTES.split(/\n+/)) {
+      const text = line.trim();
+      if (!text) continue;
+      if (text.startsWith("#")) {
+        title = text.replace(/^#+\s*/, "");
+        continue;
+      }
+      for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+        steps.push({
+          narration: sentence,
+          title: "Review · " + title,
+          actions: [{ op: "write", text: sentence }],
+        });
+      }
+    }
+    if (!steps.length) return failed(message);
+    reviewing = true;
+    load({ title: REVIEW_TITLE, steps });
+  } else {
+    reviewing = true;
+    load({ title: REVIEW_TITLE, steps: reviewSteps });
+  }
+
   const actions = document.querySelector(".drawer-actions");
   if (pending) {
     const link = document.createElement("a");
@@ -978,9 +1000,7 @@ function openReview(message, pending = false) {
   } else {
     actions.append(retryButton("Retry full lesson"));
   }
-  notify(
-    message + " Opening a topic review. Check the full lesson in the menu.",
-  );
+  notify(message + " Opening a topic review. Check the full lesson in the menu.");
 }
 
 async function requestLesson(expired) {
