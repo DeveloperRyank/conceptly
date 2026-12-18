@@ -23,7 +23,10 @@ def main():
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}'
             try:
                 with sync_playwright() as pw:
-                    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+                    import os
+                    chrome_path = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH', 
+                        r'C:\Users\PC\AppData\Local\ms-playwright\chromium-1260\chrome-win64\chrome.exe')
+                    browser=pw.chromium.launch(executable_path=chrome_path,headless=True)
                     for width in (1440,768,390,320):
                         ctx=browser.new_context(viewport={'width':width,'height':1000},reduced_motion='reduce');ctx.add_init_script(MOCK_SPEECH)
                         page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))

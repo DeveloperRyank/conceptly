@@ -71,7 +71,10 @@ def main():
             base=f'http://127.0.0.1:{server.server_port}'
             try:
                 with sync_playwright() as pw:
-                    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+                    import os
+                    chrome_path = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH', 
+                        r'C:\Users\PC\AppData\Local\ms-playwright\chromium-1260\chrome-win64\chrome.exe')
+                    browser=pw.chromium.launch(executable_path=chrome_path,headless=True)
                     for width in (1440,390):
                         context=browser.new_context(viewport={'width':width,'height':844 if width==390 else 900},has_touch=True,reduced_motion='reduce')
                         context.add_cookies([{'name':'session','value':cookie,'url':base}]);context.add_init_script(MOCK_SPEECH)
