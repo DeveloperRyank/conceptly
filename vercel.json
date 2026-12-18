@@ -9,11 +9,11 @@
   "crons": [
     {
       "path": "/api/admin/process-jobs",
-      "schedule": "*/1 * * * *"
+      "schedule": "0 3 * * *"
     },
     {
       "path": "/api/admin/process-narration",
-      "schedule": "*/2 * * * *"
+      "schedule": "0 4 * * *"
     }
   ]
 }
