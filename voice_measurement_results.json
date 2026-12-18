@@ -1,0 +1,209 @@
+{
+  "timestamp": "2026-12-18T22:43:50.832802Z",
+  "edge_tts_version": "7.4.2",
+  "voice": "en-US-AndrewNeural",
+  "single_clips": [
+    {
+      "text": "Light bends when it passes from air into glass....",
+      "success": true,
+      "latency": 3.1773228000092786,
+      "audio_bytes": 16272,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "The angle changes according to Snell's law....",
+      "success": true,
+      "latency": 2.1466986000014003,
+      "audio_bytes": 14832,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "n equals sine i over sine r....",
+      "success": true,
+      "latency": 2.059950300026685,
+      "audio_bytes": 13104,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Let us work an example: light enters glass at 30 d...",
+      "success": true,
+      "latency": 3.4566163000126835,
+      "audio_bytes": 34848,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Multiply by two, and every distance from home doub...",
+      "success": true,
+      "latency": 3.527863900002558,
+      "audio_bytes": 21312,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Multiply by negative one, and you keep the distanc...",
+      "success": true,
+      "latency": 3.4963440999854356,
+      "audio_bytes": 30528,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Watch it work on any point. Five becomes negative ...",
+      "success": true,
+      "latency": 4.187858699995559,
+      "audio_bytes": 31968,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "text": "That is all a negative sign does. It turns you aro...",
+      "success": true,
+      "latency": 2.6944046999851707,
+      "audio_bytes": 26064,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "text": "Imagine zero is your home....",
+      "success": true,
+      "latency": 2.970461399992928,
+      "audio_bytes": 11664,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Move forward, and you are having....",
+      "success": true,
+      "latency": 2.623418800008949,
+      "audio_bytes": 12528,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Move backward, and you are owing....",
+      "success": true,
+      "latency": 2.398028300027363,
+      "audio_bytes": 12384,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Three steps forward, and you have three....",
+      "success": true,
+      "latency": 2.370218500000192,
+      "audio_bytes": 14688,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Three steps backward, and you owe three....",
+      "success": true,
+      "latency": 2.0428978000127245,
+      "audio_bytes": 14832,
+      "sentence_boundaries": 1,
+      "error_type": null
+    },
+    {
+      "text": "Now, here is the key idea. Multiplication is an in...",
+      "success": true,
+      "latency": 3.7334980000159703,
+      "audio_bytes": 25056,
+      "sentence_boundaries": 2,
+      "error_type": null
+    }
+  ],
+  "grouped_clips": [
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 3.059295600018231,
+      "audio_bytes": 30528,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 3.7628265999956056,
+      "audio_bytes": 47376,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 4.319797200005269,
+      "audio_bytes": 51264,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 3.669629999989411,
+      "audio_bytes": 57312,
+      "sentence_boundaries": 4,
+      "error_type": null
+    },
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 3.2025339999818243,
+      "audio_bytes": 23472,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 3.0841407000261825,
+      "audio_bytes": 26496,
+      "sentence_boundaries": 2,
+      "error_type": null
+    },
+    {
+      "lines": 2,
+      "success": true,
+      "latency": 3.7426050000067335,
+      "audio_bytes": 39168,
+      "sentence_boundaries": 3,
+      "error_type": null
+    },
+    {
+      "lines": 3,
+      "success": true,
+      "latency": 4.330723300023237,
+      "audio_bytes": 42912,
+      "sentence_boundaries": 3,
+      "error_type": null
+    },
+    {
+      "lines": 3,
+      "success": true,
+      "latency": 5.2592456999991555,
+      "audio_bytes": 85392,
+      "sentence_boundaries": 3,
+      "error_type": null
+    },
+    {
+      "lines": 3,
+      "success": true,
+      "latency": 5.376348600024357,
+      "audio_bytes": 68400,
+      "sentence_boundaries": 5,
+      "error_type": null
+    },
+    {
+      "lines": 3,
+      "success": true,
+      "latency": 4.950223100022413,
+      "audio_bytes": 38304,
+      "sentence_boundaries": 3,
+      "error_type": null
+    }
+  ]
+}

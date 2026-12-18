@@ -287,6 +287,23 @@ CREATE TABLE IF NOT EXISTS walkthrough_steps (
     created_at {NUM} NOT NULL,
     PRIMARY KEY (walkthrough_id, idx, attempt)
 );
+CREATE TABLE IF NOT EXISTS narration_queue (
+    {IDCOL},
+    cache_key TEXT UNIQUE NOT NULL,
+    text TEXT NOT NULL,
+    voice TEXT NOT NULL,
+    pitch TEXT NOT NULL,
+    rate TEXT NOT NULL,
+    script_version TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    audio_blob_url TEXT,
+    boundaries TEXT,
+    error TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at {NUM} NOT NULL,
+    updated_at {NUM} NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_narration_queue_status ON narration_queue (status, updated_at);
 """
 
 _IDCOL = {"sqlite": "id INTEGER PRIMARY KEY AUTOINCREMENT", "pg": "id SERIAL PRIMARY KEY"}
@@ -1290,6 +1307,77 @@ def generation_state(key):
     if not row:
         return (None, None, [], 0, None)
     return (row["status"], row["error"], json.loads(row["segments"] or "[]"), row["current_segment"], row["lesson_json"])
+
+
+# ---------------- Narration pre-generation queue ----------------
+# Cache key includes text, voice, pitch, rate, script_version so different voices never collide.
+def narration_cache_key(text, voice, pitch, rate, script_version):
+    return hashlib.sha1(f"{text}|{voice}|{pitch}|{rate}|{script_version}".encode("utf-8")).hexdigest()
+
+
+def queue_narration(text, voice, pitch, rate, script_version):
+    """Add a narration clip to the pre-generation queue."""
+    key = narration_cache_key(text, voice, pitch, rate, script_version)
+    with _conn() as c:
+        c.execute(
+            """INSERT INTO narration_queue (cache_key, text, voice, pitch, rate, script_version, status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+               ON CONFLICT(cache_key) DO UPDATE SET status = 'pending', updated_at = excluded.updated_at
+               WHERE narration_queue.status IN ('ready', 'error')""",
+            (key, text, voice, pitch, rate, script_version, time.time(), time.time()),
+        )
+    return key
+
+
+def claim_narration(max_jobs=5):
+    """Claim pending narration jobs for processing. Returns list of (id, text, voice, pitch, rate, script_version)."""
+    now = time.time()
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT id, text, voice, pitch, rate, script_version FROM narration_queue "
+            "WHERE status = 'pending' ORDER BY updated_at LIMIT ?",
+            (max_jobs,),
+        ).fetchall()
+        if not rows:
+            return []
+        ids = [r["id"] for r in rows]
+        placeholders = ",".join("?" * len(ids))
+        c.execute(
+            f"UPDATE narration_queue SET status = 'running', updated_at = ? WHERE id IN ({placeholders})",
+            (now, *ids),
+        )
+        return [(r["id"], r["text"], r["voice"], r["pitch"], r["rate"], r["script_version"]) for r in rows]
+
+
+def finish_narration(narration_id, audio_blob_url=None, boundaries=None, error=None):
+    """Mark a narration job as complete or failed."""
+    with _conn() as c:
+        status = "error" if error else "ready"
+        c.execute(
+            "UPDATE narration_queue SET status = ?, audio_blob_url = ?, boundaries = ?, error = ?, updated_at = ? WHERE id = ?",
+            (status, audio_blob_url, json.dumps(boundaries) if boundaries else None, error, time.time(), narration_id),
+        )
+
+
+def get_narration(cache_key):
+    """Get a ready narration clip by cache key."""
+    with _conn() as c:
+        row = c.execute(
+            "SELECT audio_blob_url, boundaries FROM narration_queue WHERE cache_key = ? AND status = 'ready'",
+            (cache_key,),
+        ).fetchone()
+    if row:
+        return row["audio_blob_url"], json.loads(row["boundaries"] or "[]")
+    return None, None
+
+
+def requeue_failed_narration(max_attempts=5):
+    """Re-queue failed narrations that haven't exceeded max attempts."""
+    with _conn() as c:
+        c.execute(
+            "UPDATE narration_queue SET status = 'pending', updated_at = ? WHERE status = 'error' AND attempts < ?",
+            (time.time(), max_attempts),
+        )
 
 
 # ---------------- Uploaded documents ----------------

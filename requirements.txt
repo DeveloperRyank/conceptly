@@ -7,3 +7,4 @@ edge-tts==7.4.2
 psycopg[binary]
 Pillow
 fastjsonschema
+vercel-blob

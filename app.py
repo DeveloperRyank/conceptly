@@ -1636,6 +1636,13 @@ def tts():
     text = str(data.get("text", "")).strip()[:1000]
     if not text:
         return jsonify({"error": "empty"}), 400
+    
+    # Get voice config for cache key
+    voice = llm.EDGE_VOICE if llm.narrator() == "edge" else llm.VOICESTUDIO_VOICE
+    pitch = "+0Hz"
+    rate = llm.NARRATION_RATE
+    script_version = hashlib.sha256(_lesson_sig(data.get("subject", ""), data.get("topic", "")).encode()).hexdigest()[:12]
+    
     try:
         upcoming = data.get("upcoming")
         if upcoming and llm.narrator() == "edge":
@@ -1645,9 +1652,22 @@ def tts():
             lines = [text, *upcoming]
             if sum(map(len, lines)) > 850:
                 return jsonify(error="Narration group too long"), 400
+            
+            # Check pre-generated cache first
+            cache_text = " ".join(line if line.endswith((".", "?", "!")) else line + "." for line in lines)
+            cache_key = profile.narration_cache_key(cache_text, voice, pitch, rate, script_version)
+            audio_url, boundaries = profile.get_narration(cache_key)
+            if audio_url:
+                # Fetch from Blob storage
+                import requests
+                resp = requests.get(audio_url, timeout=10)
+                if resp.ok:
+                    return app.response_class(resp.content, mimetype="audio/mpeg", headers={
+                        "X-Narration-Ends": ",".join(map(str, boundaries))})
+            
+            # Fall back to live synthesis
             audio, ends = llm.narrate_group(lines)
             if not ends:
-                # Never let an ambiguous boundary play part of the next line.
                 return jsonify(error="Request individual lines"), 422
             return app.response_class(audio, mimetype="audio/mpeg", headers={
                 "X-Narration-Ends": ",".join(map(str, ends))})
@@ -1657,6 +1677,55 @@ def tts():
         return "", 204
     except Exception as exc:
         return jsonify({"error": _student_error(exc)}), 502
+
+
+@app.route("/api/admin/process-narration", methods=["POST"])
+def process_narration_endpoint():
+    """Vercel Cron endpoint to process narration queue. Requires CRON_SECRET."""
+    cron_secret = request.headers.get("X-Cron-Secret") or request.args.get("secret")
+    expected = os.environ.get("CRON_SECRET")
+    if expected and cron_secret != expected:
+        return jsonify({"error": "Unauthorized"}), 401
+    
+    import llm
+    import requests
+    
+    processed = []
+    jobs = profile.claim_narration(max_jobs=10)
+    for job in jobs:
+        narration_id, text, voice, pitch, rate, script_version = job
+        try:
+            if voice == llm.EDGE_VOICE:
+                audio, boundaries = llm.narrate_group([text]) if " " not in text else llm.narrate_group(text.split(". "))
+            else:
+                # VoiceStudio - synthesize individually
+                audio, _ = llm.synthesize(text)
+                boundaries = None
+            
+            # Upload to Vercel Blob
+            blob_url = None
+            blob_token = os.environ.get("BLOB_READ_WRITE_TOKEN")
+            if blob_token and audio:
+                import hashlib
+                cache_key = profile.narration_cache_key(text, voice, pitch, rate, script_version)
+                blob_path = f"narration/{cache_key}.mp3"
+                headers = {"Authorization": f"Bearer {blob_token}", "Content-Type": "audio/mpeg"}
+                resp = requests.put(f"https://blob.vercel-storage.com/{blob_path}", 
+                                   headers=headers, data=audio, timeout=30)
+                if resp.ok:
+                    blob_url = resp.headers.get("Location") or f"https://blob.vercel-storage.com/{blob_path}"
+            
+            profile.finish_narration(narration_id, audio_blob_url=blob_url, 
+                                    boundaries=boundaries, error=None)
+            processed.append({"id": narration_id, "status": "ready", "blob_url": blob_url})
+        except Exception as exc:
+            profile.finish_narration(narration_id, error=_student_error(exc))
+            processed.append({"id": narration_id, "status": "error", "error": _student_error(exc)})
+    
+    # Requeue failed items that haven't exceeded max attempts
+    profile.requeue_failed_narration(max_attempts=5)
+    
+    return jsonify({"processed": processed})
 
 
 

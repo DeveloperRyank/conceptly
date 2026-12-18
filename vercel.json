@@ -5,5 +5,15 @@
       "maxDuration": 300,
       "excludeFiles": "{models/**,data/tts_cache/**,__pycache__/**,*.log,tools/**,research/**}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/admin/process-jobs",
+      "schedule": "*/1 * * * *"
+    },
+    {
+      "path": "/api/admin/process-narration",
+      "schedule": "*/2 * * * *"
+    }
+  ]
 }
