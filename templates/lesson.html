@@ -62,6 +62,8 @@
   const EXAM_URL = {{ url_for('exam', subject=subject, topic=topic) | tojson }};
   const INITIAL_STATUS = {{ status | tojson }};
   const INITIAL_ERROR = {{ error | tojson }};
+  const INITIAL_SEGMENTS = {{ segments | tojson }};
+  const INITIAL_CURRENT_SEGMENT = {{ current_segment | tojson }};
   const VOICE_SPACE = {{ voice_space | default(false) | tojson }};
   const SERVER_TTS = {{ server_tts | tojson }};
   const CONCEPT_NAMES = {{ concept_names | tojson }};

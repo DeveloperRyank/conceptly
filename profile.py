@@ -274,7 +274,10 @@ CREATE TABLE IF NOT EXISTS gen_jobs (
     key TEXT PRIMARY KEY,
     status TEXT NOT NULL,
     error TEXT,
-    updated_at {NUM} NOT NULL
+    updated_at {NUM} NOT NULL,
+    segments TEXT,           -- JSON array of segment statuses
+    current_segment INTEGER, -- index of segment being processed
+    lesson_json TEXT         -- completed lesson JSON
 );
 CREATE TABLE IF NOT EXISTS walkthrough_steps (
     walkthrough_id INTEGER NOT NULL,
@@ -1229,9 +1232,11 @@ def queue_generation(key):
     """Ask for this lesson to be generated unless a run is already in flight."""
     with _conn() as c:
         c.execute(
-            "INSERT INTO gen_jobs (key, status, error, updated_at) VALUES (?, 'pending', NULL, ?) "
+            "INSERT INTO gen_jobs (key, status, error, updated_at, segments, current_segment, lesson_json) "
+            "VALUES (?, 'pending', NULL, ?, '[]', 0, NULL) "
             "ON CONFLICT(key) DO UPDATE SET status = 'pending', error = NULL, "
-            "updated_at = excluded.updated_at WHERE gen_jobs.status IN ('ready', 'error')",
+            "updated_at = excluded.updated_at, segments = '[]', current_segment = 0, lesson_json = NULL "
+            "WHERE gen_jobs.status IN ('ready', 'error')",
             (key, time.time()),
         )
 
@@ -1248,16 +1253,43 @@ def claim_generation(key):
         return cur.rowcount == 1
 
 
+def update_segment_status(key, segment_index, segment_status, lesson_json=None):
+    """Update a segment's status. segment_status: 'pending'|'running'|'ready'|'error'"""
+    with _conn() as c:
+        row = c.execute("SELECT segments FROM gen_jobs WHERE key = ?", (key,)).fetchone()
+        if row:
+            segments = json.loads(row["segments"] or "[]")
+            # Extend array if needed
+            while len(segments) <= segment_index:
+                segments.append({"status": "pending"})
+            segments[segment_index] = {"status": segment_status, "updated_at": time.time()}
+            if lesson_json:
+                c.execute(
+                    "UPDATE gen_jobs SET segments = ?, lesson_json = ?, updated_at = ? WHERE key = ?",
+                    (json.dumps(segments), lesson_json, time.time(), key),
+                )
+            else:
+                c.execute(
+                    "UPDATE gen_jobs SET segments = ?, updated_at = ? WHERE key = ?",
+                    (json.dumps(segments), time.time(), key),
+                )
+
+
 def finish_generation(key, error=None):
     with _conn() as c:
-        c.execute("UPDATE gen_jobs SET status = ?, error = ?, updated_at = ? WHERE key = ?",
-                  ("error" if error else "ready", error, time.time(), key))
+        status = "error" if error else "ready"
+        c.execute(
+            "UPDATE gen_jobs SET status = ?, error = ?, updated_at = ?, current_segment = ? WHERE key = ?",
+            (status, error, time.time(), None if status == "ready" else 0, key),
+        )
 
 
 def generation_state(key):
     with _conn() as c:
-        row = c.execute("SELECT status, error FROM gen_jobs WHERE key = ?", (key,)).fetchone()
-    return (row["status"], row["error"]) if row else (None, None)
+        row = c.execute("SELECT status, error, segments, current_segment, lesson_json FROM gen_jobs WHERE key = ?", (key,)).fetchone()
+    if not row:
+        return (None, None, [], 0, None)
+    return (row["status"], row["error"], json.loads(row["segments"] or "[]"), row["current_segment"], row["lesson_json"])
 
 
 # ---------------- Uploaded documents ----------------

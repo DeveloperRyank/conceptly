@@ -501,6 +501,53 @@ body.page-lesson {
   align-content: center;
   z-index: 1;
 }
+.segment-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.segment-progress .seg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: rgba(11, 23, 48, 0.8);
+  border: 1px solid rgba(246, 243, 238, 0.15);
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+.segment-progress .seg.done {
+  background: rgba(57, 220, 192, 0.15);
+  border-color: rgba(57, 220, 192, 0.4);
+}
+.segment-progress .seg.current {
+  background: rgba(255, 121, 108, 0.15);
+  border-color: rgba(255, 121, 108, 0.4);
+}
+.segment-progress .seg.pending {
+  opacity: 0.6;
+}
+.seg-name {
+  font: 500 14px/1.2 "DM Sans", system-ui, sans-serif;
+  color: #f6f3ee;
+}
+.seg-status {
+  font: 600 14px/1.2 "Bricolage Grotesque", system-ui, sans-serif;
+  color: #ff796c;
+}
+.seg.done .seg-status {
+  color: #39dcc0;
+}
+.seg.current .seg-status {
+  animation: pulse 1s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
 #studio #freeze:not(.paused) .play-icon,
 #studio #freeze.paused .pause-icon {
   display: none;

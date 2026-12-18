@@ -1024,11 +1024,31 @@ function openReview(message, pending = false) {
   notify(message + " Opening a topic review. Check the full lesson in the menu.");
 }
 
+const SEGMENT_NAMES = ["Introduction", "Key Rule", "Worked Example", "Traps & Pitfalls", "Recap"];
+
+function renderLoader(segments, current) {
+  const loader = byId("lesson-loader");
+  if (!loader) return;
+  const names = SEGMENT_NAMES.slice(0, segments.length);
+  if (!names.length) return;
+  let html = '<div class="segment-progress">';
+  segments.forEach((seg, i) => {
+    const name = names[i] || `Step ${i + 1}`;
+    const isCurrent = i === current;
+    const isDone = seg.status === "ready";
+    const cls = isDone ? "done" : isCurrent ? "current" : "pending";
+    html += `<div class="seg ${cls}" data-step="${i}"><span class="seg-name">${name}</span><span class="seg-status">${isDone ? "✓" : isCurrent ? "⟳" : "○"}</span></div>`;
+  });
+  html += '</div>';
+  loader.innerHTML = html;
+}
+
 async function requestLesson(expired) {
   while (!expired()) {
     const status = await readJSON(
       await fetch(endpoint + "/status", { cache: "no-store" }),
     );
+    if (status.segments) renderLoader(status.segments, status.current_segment || 0);
     if (status.status === "ready") {
       if (expired()) return;
       return (await readJSON(await fetch(endpoint + "/data"))).lesson;
@@ -1039,17 +1059,17 @@ async function requestLesson(expired) {
 }
 
 async function boot() {
-  let deadline,
-    expired = false;
+  let deadline, expired = false;
   try {
     if (INITIAL_STATUS === "ready")
       return load(JSON.parse(byId("lesson-data").textContent));
     if (INITIAL_STATUS === "error") return openReview(INITIAL_ERROR);
+    if (INITIAL_SEGMENTS) renderLoader(INITIAL_SEGMENTS, INITIAL_CURRENT_SEGMENT || 0);
     const timeout = new Promise((resolve) => {
       deadline = setTimeout(() => {
         expired = true;
         resolve(null);
-      }, 12000);
+      }, 120000);
     });
     const data = await Promise.race([requestLesson(() => expired), timeout]);
     if (data) return load(data);

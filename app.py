@@ -343,7 +343,7 @@ def generate_lesson(subject, topic, sid=None):
 
 
 def lesson_state(subject, topic, work=False):
-    """(status, error, cached_lesson) for the loading screen.
+    """(status, error, cached_lesson, segments, current_segment) for the loading screen.
 
     work=False (the page render) only queues the job, so the screen appears at once.
     work=True (the status poll) may spend its request generating, and claiming the job
@@ -351,25 +351,70 @@ def lesson_state(subject, topic, work=False):
     lesson."""
     cached, cached_sig = profile.load_lesson(subject, topic)
     if cached is not None and cached_sig == _lesson_sig(subject, topic):
-        return "ready", None, cached
+        return "ready", None, cached, [], 0
     key = _gkey(subject, topic)
-    status, error = profile.generation_state(key)
+    status, error, segments, current_segment, lesson_json = profile.generation_state(key)
     if status == "error":
-        return "error", error, cached
+        return "error", error, cached, segments, current_segment
+    if status == "ready" and lesson_json:
+        return "ready", None, json.loads(lesson_json), segments, current_segment
     profile.queue_generation(key)
     if not work or not profile.claim_generation(key):
-        return "generating", None, cached
+        return "generating", None, cached, segments, current_segment
     try:
         lesson = generate_lesson(subject, topic)
     except Exception as exc:
         message = _student_error(exc)
         profile.finish_generation(key, error=message)
-        return "error", message, cached
-    profile.finish_generation(key)
-    return "ready", None, lesson
+        return "error", message, cached, segments, current_segment
+    # Save lesson to gen_jobs
+    profile.finish_generation(key)  # This will update status to ready
+    # Also save lesson_json
+    with _conn() as c:
+        c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
+    return "ready", None, lesson, segments, current_segment
+
+    return "ready", None, lesson, segments, current_segment
 
 
-def adapt_context(subject, topic, sid=None):
+def process_generation_jobs(max_jobs=3):
+    """Process pending generation jobs. Called by Vercel Cron."""
+    import tutor
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT key FROM gen_jobs WHERE status = 'pending' ORDER BY updated_at LIMIT ?",
+            (max_jobs,),
+        ).fetchall()
+    processed = []
+    for row in rows:
+        key = row["key"]
+        subject, topic = key.split(":", 1) if ":" in key else (key, "")
+        if not subject or not topic:
+            continue
+        if not profile.claim_generation(key):
+            continue
+        try:
+            lesson = tutor.generate_lesson(subject, topic)
+            profile.finish_generation(key)
+            with _conn() as c:
+                c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
+            processed.append({"key": key, "status": "ready"})
+        except Exception as exc:
+            message = _student_error(exc)
+            profile.finish_generation(key, error=message)
+            processed.append({"key": key, "status": "error", "error": message})
+    return {"processed": processed}
+
+
+@app.route("/api/admin/process-jobs", methods=["POST"])
+def process_jobs_endpoint():
+    """Vercel Cron endpoint to process generation jobs. Requires CRON_SECRET."""
+    cron_secret = request.headers.get("X-Cron-Secret") or request.args.get("secret")
+    expected = os.environ.get("CRON_SECRET")
+    if expected and cron_secret != expected:
+        return jsonify({"error": "Unauthorized"}), 401
+    result = process_generation_jobs()
+    return jsonify(result)
     stats = profile.get_topic_stats(subject, sid=sid).get(profile._key(subject, topic), {})
     evidence = profile.lesson_evidence(subject, topic, sid)
     state = profile.get_concepts(subject, topic, sid)
@@ -970,7 +1015,7 @@ def subject(subject):
 def lesson(subject, topic):
     if not curriculum.get_subject(subject) or not topic_ready(subject, topic):
         return redirect(url_for("subject", subject=subject))
-    status, error, cached = lesson_state(subject, topic)
+    status, error, cached, segments, current_segment = lesson_state(subject, topic)
     if status == "ready":
         _prefetch_narration(cached)
     return render_template(
@@ -984,6 +1029,8 @@ def lesson(subject, topic):
         review_notes=notes.review_notes(subject, topic) if status != "ready" else "",
         status=status,
         error=error,
+        segments=segments,
+        current_segment=current_segment,
         practice_steps=[dict(question=row["question"], answer=row["reference_answer"], concept=row.get("concept"))
                         for row in classifier.questions_for_topic(subject, topic)
                         if row.get("reference_answer") and row.get("concept")][:5],
@@ -997,8 +1044,8 @@ def lesson(subject, topic):
 
 @app.route("/api/lesson/<subject>/<topic>/status")
 def lesson_status(subject, topic):
-    status, error, _ = lesson_state(subject, topic, work=True)
-    return jsonify({"status": status, "error": error})
+    status, error, _, segments, current_segment = lesson_state(subject, topic, work=True)
+    return jsonify({"status": status, "error": error, "segments": segments, "current_segment": current_segment})
 
 
 @app.route("/api/lesson/<subject>/<topic>/data")
