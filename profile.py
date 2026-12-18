@@ -502,7 +502,14 @@ def _prior_for(c, sid, key):
 
 
 def _mastery_update(c, sid, key, concept, correct, error_type):
-    """Apply one BKT step for (topic, concept) and tally the error. Returns new P(L)."""
+    """Apply one BKT step for (topic, concept) and tally the error. Returns new P(L).
+
+    System failures (error_type="system") and skipped items do not update mastery.
+    Only successfully graded answer attempts change mastery.
+    """
+    # Skip mastery update for system failures
+    if error_type == "system":
+        return None
     row = c.execute(
         "SELECT p, answers FROM concept_mastery WHERE student_id = ? AND topic = ? AND concept = ?",
         (sid, key, concept),
