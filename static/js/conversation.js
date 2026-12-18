@@ -248,8 +248,19 @@ function hearSpeech(raw, confidence) {
     if (form && !form.hidden) form.requestSubmit();
     return;
   }
+  // Classify intent before routing
+  const intent = classifyIntent(text);
   const answering = waiting && waiting.kind !== "explore";
-  if (!answering && !questionIntent(text)) return;
+  if (intent === "command") {
+    askTutor(text, "speech"); // Commands go to tutor for execution
+    return;
+  }
+  if (intent === "unclear") {
+    // Ask for clarification, don't grade
+    notify("I heard: " + text + ". Please say a full sentence or tap Send.");
+    return;
+  }
+  if (!answering && intent !== "question") return;
   if (
     answering &&
     /^(music|applause|noise|laughter|coughing|silence|inaudible)$/.test(words)
@@ -278,4 +289,21 @@ function questionIntent(text) {
   for (const word of features)
     if (Object.hasOwn(intentWeights, word)) score += intentWeights[word];
   return score > 0.4;
+}
+// Classify intent: "command" | "question" | "answer" | "unclear"
+function classifyIntent(text) {
+  const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
+  const normalized = words.join(" ");
+  // Commands (fast path)
+  const commands = ["go back", "continue", "repeat", "slower", "pause", "stop", "resume", "i don't understand", "explain again", "re-explain", "simplify", "what", "why", "how"];
+  for (const cmd of commands) {
+    if (normalized.includes(cmd)) return "command";
+  }
+  // Unclear: fewer than 3 words, no content words
+  const contentWords = words.filter(w => w.length > 2 && !["the", "and", "but", "for", "are", "you", "can", "not", "was", "did"].includes(w));
+  if (words.length < 3 || contentWords.length === 0) return "unclear";
+  // Question intent (uses existing classifier)
+  if (questionIntent(text)) return "question";
+  // Default to answer attempt
+  return "answer";
 }
