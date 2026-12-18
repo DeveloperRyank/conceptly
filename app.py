@@ -1322,9 +1322,14 @@ def lesson_response():
     evidence = profile.get_concepts(subject, topic)
     speech = str(data.get("speech", ""))[:800]
     question = session.get("spoken_question", {})
-    if (question.get("topic") != [subject, topic] or time.time()-question.get("at", 0)>600
-            or question.get("id") != data.get("question_id")):
+    question_expired = (question.get("topic") != [subject, topic] or
+                        time.time() - question.get("at", 0) > 600 or
+                        question.get("id") != data.get("question_id"))
+    if question_expired:
         question = {}
+        # Silently renew for boundary questions
+        if data.get("intent") == "boundary":
+            question = {"ask": "What would you do next?"}
     valid = classifier.tagged_concepts(subject, topic)
     context = {k:data.get(k) for k in ("step", "working", "scene", "log", "recent", "concept", "intent", "predict")}
     challenge = str(data.get("challenge") or "")[:1200]
@@ -1359,13 +1364,27 @@ clearly answers the prior open question, otherwise correct MUST be null. Never g
                 raise ValueError("Invalid tutor response")
         except Exception as exc:
             app.logger.warning("Live feedback unavailable: %s", type(exc).__name__)
-            if speech and question and data.get("intent") == "speech":
-                reference = question.get("reference")
-                hint = ("Compare your answer with this solution. " + str(reference)[:300]
-                        if reference else "Review the last step and explain why it follows. Retry or continue.")
-                return jsonify(say="I couldn't check that answer. " + hint, move="continue",
-                               question_id=question.get("id"), graded=None)
-            return jsonify(error="Live feedback is unavailable. Please try again."), 503
+            # Retry up to 2 times with different providers
+            for attempt in range(2):
+                try:
+                    if attempt == 1:
+                        # Switch provider on retry
+                        os.environ["LLM_PROVIDER"] = "gemini" if os.environ.get("LLM_PROVIDER") == "nemotron" else "nemotron"
+                    reply = llm.extract_json(llm.chat(system, payload, json_mode=True, max_tokens=360, deadline=time.time()+15))
+                    say = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27bf\ufe0f\u200d]", "",
+                                 str(reply.get("say") or "")).strip()[:750]
+                    move = reply.get("move")
+                    if say and move in ("continue","elaborate","simplify","ask_open","repeat"):
+                        break
+                except Exception:
+                    continue
+            else:
+                # All retries failed
+                if speech and question and data.get("intent") == "speech":
+                    # Keep student's answer, don't blame them
+                    return jsonify(say="I couldn't reach the checker. Your answer is saved. Try again.",
+                                   move="continue", question_id=question.get("id"), graded=None, error_type="system")
+                return jsonify(error="Live feedback is unavailable. Please try again."), 503
         graded = None
         if speech and question and data.get("intent") == "speech" and type(reply.get("correct")) is bool:
             graded = reply["correct"]

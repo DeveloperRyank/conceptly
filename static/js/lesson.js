@@ -692,6 +692,11 @@ async function askTutor(text, intent, b = course[index]) {
       board.classList.add(data.graded ? "cm-right" : "cm-retry");
     }
     const reply = cleanInk(data.say || "");
+    // Handle system errors (timeout, provider error, etc.) - don't blame student
+    if (data.error_type === "system") {
+      notify(reply);
+      return;
+    }
     if (!response.ok || !reply)
       throw Error(data.error || "No explanation was returned.");
     questionId = data.question_id || null;
