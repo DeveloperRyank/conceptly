@@ -1381,8 +1381,11 @@ clearly answers the prior open question, otherwise correct MUST be null. Never g
             else:
                 # All retries failed
                 if speech and question and data.get("intent") == "speech":
-                    # Keep student's answer, don't blame them
-                    return jsonify(say="I couldn't reach the checker. Your answer is saved. Try again.",
+                    # Keep student's answer, don't blame them. Include reference as hint if available.
+                    reference = question.get("reference")
+                    hint = ("Compare your answer with this solution: " + str(reference)[:300]
+                            if reference else "Your answer is saved. Try again.")
+                    return jsonify(say="I couldn't reach the checker. " + hint,
                                    move="continue", question_id=question.get("id"), graded=None, error_type="system")
                 return jsonify(error="Live feedback is unavailable. Please try again."), 503
         graded = None
