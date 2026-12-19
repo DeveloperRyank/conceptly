@@ -18,7 +18,7 @@ def main():
         for i in range(5):
             profile.record_answer('mathematics','numbers',i%2==0,question='Fixture question',answer='Fixture answer',feedback='Fixture feedback',sid=sid)
         cookie=web.app.session_interface.get_signing_serializer(web.app).dumps({'sid':sid,'_csrf':'design-csrf'})
-        def state(subject,topic,*a,**kw):return ('ready',None,tutor._illustrate_lesson(fixture_script(),subject,topic))
+        def state(subject,topic,*a,**kw):return ('ready',None,tutor._illustrate_lesson(fixture_script(),subject,topic), [], 0)
         with patch.object(web.llm,'check_config',return_value=[]),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=True):
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}'
             try:
@@ -51,7 +51,7 @@ def main():
                         # The ready-state fixture does not write a database entry.
                         page.route('**/api/lesson/mathematics/volume_area/data',
                                    lambda route: route.fulfill(json={'lesson':fixture_script()}))
-                        with patch.object(web,'lesson_state',return_value=('pending',None,None)):
+                        with patch.object(web,'lesson_state',return_value=('pending',None,None, [], 0)):
                             page.goto(base+'/lesson/mathematics/volume_area')
                             assert page.locator('#lesson-loader .loader-atom').is_visible()
                             assert page.locator('#lesson-loader .loader-flask').is_visible()
@@ -92,7 +92,7 @@ def main():
                         assert not page.locator('#lesson-loader').is_visible()
                         if width == 390:
                             # A stuck provider must not block the board indefinitely.
-                            with patch.object(web,'lesson_state',return_value=('generating',None,None)):
+                            with patch.object(web,'lesson_state',return_value=('generating',None,None, [], 0)):
                                 page.route('**/api/lesson/physics/fluid_flow/status',lambda route: None)
                                 page.goto(base+'/lesson/physics/fluid_flow')
                                 page.locator('#studio:not(.preparing)').wait_for(timeout=15000)

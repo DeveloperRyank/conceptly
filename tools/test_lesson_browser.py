@@ -62,10 +62,10 @@ def main():
                 return live_state(subject,topic,*a,**kw)
             if topic=="refraction_of_light":
                 with patch.object(tutor,"_generate_lesson_draft",side_effect=RuntimeError("offline")):
-                    return ("ready",None,tutor.generate_lesson(subject,topic,[],"",notes=web.notes.topic_notes(subject,topic)))
+                    return ("ready",None,tutor.generate_lesson(subject,topic,[],"",notes=web.notes.topic_notes(subject,topic)), [], 0)
             script=fixture_script()
             script['steps'][0]={'op':'caption','text':'Introduction'}
-            return ('ready',None,tutor._illustrate_lesson(script,subject,topic))
+            return ('ready',None,tutor._illustrate_lesson(script,subject,topic), [], 0)
         with patch.object(web.llm,'chat',side_effect=TimeoutError),patch.object(web,'lesson_state',side_effect=state),patch.object(web,'_prefetch_narration'),patch.object(web.llm,'tts_available',return_value=True),patch.object(web.llm,'PROVIDER','gemini'),patch.object(web.tutor,'ask_question',return_value={'answer':'Volume is measured in cubic units.','points':['Use cm³.']}),patch.object(web.tutor,'grade_drawing',return_value={'correct':True,'error_type':None,'teacher_note':'Drawing received and checked.'}):
             server=make_server('127.0.0.1',0,web.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
             base=f'http://127.0.0.1:{server.server_port}'

@@ -321,6 +321,50 @@ def _prefetch_narration(lesson):
         llm.prefetch_narration(lines)
 
 
+def adapt_context(subject, topic, sid=None):
+    """Profile-aware instructions for the lesson generator, aimed at specific concepts."""
+    concepts = profile.get_concepts(subject, topic, sid)
+    if not concepts:
+        confidence = (profile.get_student(sid) or {}).get("confidence")
+        if confidence == "pretty_strong":
+            return (
+                "STUDENT CONTEXT: first lesson on this topic, but the student rates themselves "
+                "confident overall. Skip the basics: teach at exam pace, keep definitions to one "
+                "line, and spend the steps on exam traps, harder applications and marking-scheme "
+                "precision."
+            )
+        if confidence == "getting_there":
+            return (
+                "STUDENT CONTEXT: first lesson on this topic and the student has some grounding. "
+                "Open each concept with a one-line recap, then move quickly into application and "
+                "worked exam-style examples."
+            )
+        return (
+            "STUDENT CONTEXT: first lesson on this topic — assume no prior mastery. "
+            "Start from plain definitions and build up slowly with a labelled diagram or "
+            "worked example for every concept."
+        )
+
+    tally = profile.get_error_tally(subject, topic, sid=sid)
+    weak, strong = [], []
+    for c in concepts:  # already sorted weakest first
+        errs = tally.get((c["key"], c["concept"]), {})
+        label = max(errs.items(), key=lambda x: x[1])[0] if errs else None
+        name = concepts.concept_name(subject, topic, c["concept"])
+        note = f"{name} ({round(c['p'] * 100)}%{', ' + profile.ERROR_LABELS.get(label, label) if label else ''})"
+        (weak if c["p"] < 0.6 else strong).append(note)
+    weakest = concepts[0]
+    mean = round(sum(c["p"] for c in concepts) / len(concepts), 3)
+    parts = []
+    if weak:
+        parts.append("WEAKEST CONCEPTS (target these first): " + "; ".join(weak))
+    if strong:
+        parts.append("STRONGER CONCEPTS (reinforce with harder problems): " + "; ".join(strong))
+    parts.append(f"Overall mastery: {mean:.2f}")
+    parts.append(f"Next focus: {concepts.concept_name(subject, topic, weakest['concept'])} ({weakest['p']:.2f})")
+    return "STUDENT CONTEXT: " + " | ".join(parts)
+
+
 def generate_lesson(subject, topic, sid=None):
     """Build one lesson and cache it. Raises if the model can't deliver."""
     sid = sid if sid is not None else profile.current_sid()
@@ -370,7 +414,7 @@ def lesson_state(subject, topic, work=False):
     # Save lesson to gen_jobs
     profile.finish_generation(key)  # This will update status to ready
     # Also save lesson_json
-    with _conn() as c:
+    with profile._conn() as c:
         c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
     return "ready", None, lesson, segments, current_segment
 

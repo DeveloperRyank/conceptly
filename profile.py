@@ -334,31 +334,6 @@ def init_db():
                 c.execute(f"ALTER TABLE students ADD COLUMN {col} {ddl}")
         c.script("CREATE UNIQUE INDEX IF NOT EXISTS students_email_key "
                  "ON students (lower(email)) WHERE email IS NOT NULL")
-        # Migration for gen_jobs new columns (segments, current_segment, lesson_json)
-        for col, ddl in (("segments", "TEXT"), ("current_segment", "INTEGER"), ("lesson_json", "TEXT")):
-            if col not in c.columns("gen_jobs"):
-                c.execute(f"ALTER TABLE gen_jobs ADD COLUMN {col} {ddl}")
-        # Migration for narration_queue table
-        if "narration_queue" not in _tables(c):
-            c.script("""
-                CREATE TABLE narration_queue (
-                    id SERIAL PRIMARY KEY,
-                    cache_key TEXT UNIQUE NOT NULL,
-                    text TEXT NOT NULL,
-                    voice TEXT NOT NULL,
-                    pitch TEXT NOT NULL,
-                    rate TEXT NOT NULL,
-                    script_version TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'pending',
-                    audio_blob_url TEXT,
-                    boundaries TEXT,
-                    error TEXT,
-                    attempts INTEGER NOT NULL DEFAULT 0,
-                    created_at DOUBLE PRECISION NOT NULL,
-                    updated_at DOUBLE PRECISION NOT NULL
-                );
-                CREATE INDEX idx_narration_queue_status ON narration_queue (status, updated_at);
-            """)
         if PG:
             return  # every legacy migration below upgrades an old local SQLite file
         _migrate_multi_student(c)
