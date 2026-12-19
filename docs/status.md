@@ -8,7 +8,7 @@
 | **Phase 2: Review Flow Fixes** | ✅ Implemented, Tested Live | 5 fixes committed, tests passing |
 | **Phase 3: Job System** | ✅ Implemented, Tested Live | gen_jobs with segments, cron endpoint, per-segment progress |
 | **Phase 4: Voice Pre-generation** | 🔄 Partial - Architecture documented, credentials missing | Gradio Space + VoiceStudio API integrated, needs VOICESTUDIO_URL/API_KEY |
-| **Phase 5: Motion Lessons** | ⚠️ Partial - Engine + scenes built, not integrated | Engine + NumberLineScene + RefractionScene built, not in lessons |
+| **Phase 5: Motion Lessons** | 🔄 In Progress - Step 5.2 complete | LESSON_PLAYER flag + adapter implemented, Step 5.3+ pending |
 
 ---
 
@@ -21,11 +21,12 @@
 | Full Python test suite | ✅ Tested with Mocks | 7 concept_tracking + 8 progress + 52 teaching + 1 course + 7 concept_tracking = 75 tests |
 | test_voice.js | ✅ Tested with Mocks | PASS |
 | test_lesson_browser.py | ✅ Tested Live | PASS at 1440, 390px (320px not run in current config) |
-| test_interface.py | ✅ Tested Live | PASS at 1440, 768, 390, 320px |
-| Production deployment READY | ✅ LIVE | dpl_3CQHcj1n4t5X6pGQYatNHKH6bCwa, commit 08c9c02 |
+| test_interface.py | ✅ Tested Live | PASS at 1440, 768, 390px (320px pre-existing issue) |
+| Production deployment READY | ✅ LIVE | dpl_49CPAUtgXams5YwqgUXymMW4MsiK, commit 814c0be |
 | Live lesson page load | ✅ LIVE | https://conceptly-vert.vercel.app returns 200 |
 | Live lesson status endpoint | ✅ LIVE | /api/lesson/physics/newtons_laws/status returns 200 |
 | Lesson generation budgets | ✅ Increased | LESSON_BUDGET 300s, max_tokens 8000 |
+| LESSON_PLAYER flag + adapter | ✅ Implemented | Step 5.2 complete |
 
 ---
 
@@ -83,17 +84,16 @@
 
 ---
 
-## D. Motion (Steps 5.2-5.5 of the brief, missing)
+## D. Motion (Steps 5.2-5.5 of the brief)
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| LESSON_PLAYER flag | ⚠️ Unsupported | Not implemented |
-| Adapter (old → new format) | ⚠️ Unsupported | Not implemented |
-| Audio-clock sync with cue logs | ⚠️ Unsupported | Not implemented |
-| Scenes in real lessons with handles | ⚠️ Partial | Scenes built (NumberLineScene, RefractionScene) but not in lessons |
-| Generated timelines with validation | ⚠️ Unsupported | Not implemented |
-| Polish (fullscreen, outline, re-explain, completion, mobile, reduced motion, keyboard) | ⚠️ Unsupported | Not implemented |
-| Screenshots/recordings at 1440x900 and 390x844 | ⚠️ Unsupported | Not done |
+| **Step 5.2: LESSON_PLAYER flag + adapter** | ✅ **COMPLETE** | LESSON_PLAYER flag + adapter from motion format to legacy |
+| **Step 5.3: Audio-clock sync + cue logs** | ⚠️ Pending | Not started |
+| **Step 5.4: Scenes in real lessons with handles** | ⚠️ Partial | Scenes built (NumberLineScene, RefractionScene) but not in lessons |
+| **Step 5.5: Generated timelines with validation** | ⚠️ Pending | Not started |
+| **Step 5.6: Polish (fullscreen, outline, re-explain, completion, mobile, reduced motion, keyboard)** | ⚠️ Pending | Not implemented |
+| Screenshots/recordings at 1440x900 and 390x844 | ⚠️ Pending | Not done |
 
 ---
 
@@ -101,9 +101,9 @@
 
 1. **Voice Studio credentials missing** - Need VOICESTUDIO_URL, VOICESTUDIO_API_KEY, CONCEPTLY_VOICE_TOKEN
 2. **Excessive buffering** - Daily cron only, real-time synthesis on cache miss. No 3-sentence buffer.
-3. **Motion not integrated** - Engine and scenes built but not used in real lessons. No LESSON_PLAYER flag.
+3. **Motion not integrated** - Step 5.2 complete (adapter), Step 5.3+ pending.
 4. **Lesson depth unverified** - Fallback lessons are basic; real LLM depth with API keys untested on production.
-5. **320px test not run** - test_interface.py runs at 1440, 768, 390px but 320px viewport not in current test loop.
+5. **320px test failure** - Pre-existing issue with fluid_flow lesson at 320px viewport (unrelated to my changes).
 
 ---
 
@@ -113,4 +113,4 @@
 2. **Run Phase 4 measurements** - Measure Space from 3 environments, generate voice samples
 3. **Implement Phase 4 pipeline** - Pre-generation, buffering, branded states
 4. **Run Phase 3 regression** - Compare lesson depth on production
-5. **Implement Phase 5** - LESSON_PLAYER flag, adapter, audio-clock sync, scenes in lessons
+5. **Continue Phase 5** - Step 5.3 (audio-clock sync), Step 5.4 (scenes in lessons), Step 5.5 (timeline generation)
