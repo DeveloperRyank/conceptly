@@ -68,11 +68,15 @@
   const SERVER_TTS = {{ server_tts | tojson }};
   const CONCEPT_NAMES = {{ concept_names | tojson }};
   const CACHE_SCOPE = {{ (student.id if student else 0) | tojson }};
+  // LESSON_PLAYER flag: "legacy" (default) or "motion" (new motion format)
+  // Set via query param: ?player=motion
+  const LESSON_PLAYER_FLAG = (new URLSearchParams(window.location.search)).get("player") || "legacy";
 </script>
 
 <script src="/static/vendor/katex.min.js"></script>
 <script src="/static/vendor/mhchem.min.js"></script>
 {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
+<script src="/static/js/motion/adapter.js?v=motion1"></script>
 {% for file in ['diagrams','whiteboard','voice','scenes','labs','experiments','course','question-intent','conversation','lesson'] %}
 <script src="/static/js/{{ file }}.js?v=voice13"></script>
 {% endfor %}

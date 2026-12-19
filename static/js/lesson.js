@@ -922,6 +922,10 @@ document.querySelectorAll("#studio .orb-key").forEach((key) =>
   }),
 );
 function load(data) {
+  // Adapt motion format to legacy if needed (adapter sets LESSON_PLAYER_FLAG globally)
+  if (window.adaptLessonData) {
+    data = window.adaptLessonData(data);
+  }
   course = planLesson(prepareCourse(data, SUBJECT, TOPIC), REVIEW_TITLE);
   for (const beat of course) if (beat.followUp) beat.sheet.checkpoint = beat;
   if (!course.length) throw Error("This lesson has no playable steps.");
