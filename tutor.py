@@ -970,7 +970,7 @@ SAY_LIMIT = 260
 
 # All sections and retries share a deadline. The player can start a notes
 # review while the request finishes and saves the personalized lesson.
-LESSON_BUDGET = 90.0
+LESSON_BUDGET = 300.0
 # Anything that looks like this in a reply is the model reaching for the canvas, which
 # it does not own. The engine measures every one of these off real glyphs.
 _GEO_KEYS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "size", "width",
@@ -2437,7 +2437,7 @@ def _generate_lesson_draft(system, user, deadline):
         last = None
         for attempt in range(2):
             raw = llm.chat(system or SEGMENT_SYSTEM,
-                           question, temperature=0.3, max_tokens=5500, json_mode=True, deadline=deadline,
+                            question, temperature=0.3, max_tokens=8000, json_mode=True, deadline=deadline,
                            response_schema=_lesson_segment_schema(context.get("subject_slug"), reference, context.get("topic_slug"), context.get("notes")))
             try:
                 data = llm.extract_json(raw)
