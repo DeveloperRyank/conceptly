@@ -44,19 +44,12 @@ window.Voice = (() => {
   function groupFor(text) {
     const at = planned.indexOf(text);
     const group = [text];
-    let length = text.length;
-    if (at < 0) return group;
-    for (const next of planned.slice(at + 1, at + 6)) {
-      if (
-        !next ||
-        clips.has(next) ||
-        group.includes(next) ||
-        next.length > 450 ||
-        length + next.length > 850
-      )
+    // allow any number of lines, no length limit
+    for (const next of planned.slice(at + 1)) {
+      if (!next || clips.has(next) || group.includes(next)) {
         break;
+      }
       group.push(next);
-      length += next.length;
     }
     return group;
   }
@@ -65,69 +58,39 @@ window.Voice = (() => {
     while (clips.size > 64) forget(clips.keys().next().value);
     return clips.get(text);
   }
-  async function request(text) {
+async function request(text) {
     if (!available()) throw Error("Narration is unavailable.");
     if (clips.has(text)) return clips.get(text);
-    let group = groupFor(text);
-    const delays = [800, 1800, 3500, 7000, 12000];
-    for (let attempt = 0; ; attempt++) {
-      let transient = true;
-      try {
-        const response = await fetch("/api/tts", {
-          method: "POST",
-          headers: csrfHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify(
-            group.length > 1 ? { text, upcoming: group.slice(1) } : { text },
-          ),
-          signal: AbortSignal.timeout(
+    const group = groupFor(text);
+    const payload = group.length > 1 ? { text, upcoming: group.slice(1) } : { text };
+    const response = await fetch("/api/tts", {
+        method: "POST",
+        headers: csrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(
             typeof VOICE_SPACE !== "undefined" && VOICE_SPACE ? 40000 : 27000,
-          ),
-        });
-        if (response.ok && response.status !== 204) {
-          const blob = await response.blob();
-          if (!blob.size || !blob.type.startsWith("audio/"))
+        ),
+    });
+    if (response.ok && response.status !== 204) {
+        const blob = await response.blob();
+        if (!blob.size || !blob.type.startsWith("audio/"))
             throw Error("Invalid narration clip.");
-          const offsets = response.headers?.get("X-Narration-Ends");
-          if (!offsets) return storeClip(text, blob);
-          const ends = offsets.split(",").map(Number);
-          if (
+        const offsets = response.headers?.get("X-Narration-Ends");
+        if (!offsets) return storeClip(text, blob);
+        const ends = offsets.split(",").map(Number);
+        if (
             ends.length !== group.length ||
             ends.at(-1) !== blob.size ||
             !ends.every((n, i) => Number.isInteger(n) && n > (ends[i - 1] || 0))
-          )
+        )
             throw Error("Invalid narration timing");
-          ends.forEach((end, i) =>
+        ends.forEach((end, i) =>
             storeClip(group[i], blob.slice(ends[i - 1] || 0, end, blob.type)),
-          );
-          return clips.get(text);
-        }
-        if (response.status === 422 && group.length > 1) {
-          group = [text];
-          continue;
-        }
-
-        transient =
-          [204, 408, 429].includes(response.status) || response.status >= 500;
-        throw Error("Narration could not load.");
-      } catch (error) {
-        if (!transient || !active(text)) throw error;
-        window.onNarrationBuffer?.(true);
-        // Back off during an outage. A new question or jump cancels the wait.
-        await new Promise((resolve) => {
-          const timer = setTimeout(
-            resolve,
-            delays[Math.min(attempt, delays.length - 1)],
-          );
-          wakeRetry = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-        });
-        wakeRetry = null;
-        if (!active(text)) throw error;
-      }
+        );
+        return clips.get(text);
     }
-  }
+    throw Error("Narration could not load.");
+}
   async function pump() {
     if (busy || !queue.length) return;
     const k = queue.findIndex((item) => active(item.text));

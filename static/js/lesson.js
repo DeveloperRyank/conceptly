@@ -450,40 +450,18 @@ function playPart() {
   }
   const b = course[index];
   paint(b);
-  const ahead = [];
-  let left = 5;
-  for (let i = index; i < course.length && left; i++) {
-    const step = course[i];
-    for (
-      let j = i === index ? chunk + 1 : 0;
-      j < step.chunks.length && left;
-      j++
-    ) {
-      ahead.push(spokenMath(step.chunks[j]));
-      left--;
-    }
-    if (
-      (step.followUp && !step.predictionAsked) ||
-      step.challenge ||
-      step.scene
-    )
-      break;
-  }
-  Voice.plan([spokenMath(b.chunks[chunk] || b.title), ...ahead]);
+  Voice.plan([spokenMath(b.chunks[chunk] || b.title)]);
   speakLine(
     b.chunks[chunk] || b.title,
     () => {
       if (chunk + 1 < b.chunks.length) {
         chunk++;
         playPart();
-        return;
-      }
-      afterPart(b);
+      } else {
+        afterPart(b);
     },
     b,
   );
-  for (const line of ahead.slice(0, 2)) Voice.preload(line);
-  prepareCheck(b);
 }
 let waiting = null;
 const check = byId("check"),
@@ -927,12 +905,15 @@ function load(data) {
     data = window.adaptLessonData(data);
   }
   course = planLesson(prepareCourse(data, SUBJECT, TOPIC), REVIEW_TITLE);
+  prefetch_narration(course.flatMap(b => b.chunks));
   for (const beat of course) if (beat.followUp) beat.sheet.checkpoint = beat;
   if (!course.length) throw Error("This lesson has no playable steps.");
   if (!reviewing) cacheWrite(keyLesson, data);
   recordActivity(false);
   playPart();
   startConversation();
+  startConversation();
+}
 }
 function failed(message) {
   const old = cacheRead(keyLesson);
