@@ -16,7 +16,8 @@ import re
 import secrets
 import time
 
-from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
+import requests
+from flask import Flask, g, has_request_context, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
@@ -90,7 +91,9 @@ app.config.update(
 # Endpoints a visitor may reach without an account. Everything else belongs to whoever
 # signed in, and the gate below refuses it otherwise.
 PUBLIC_ENDPOINTS = {"static", "index", "sign_in", "sign_up", "sign_out", "onboarding",
-                    "privacy", "terms", "favicon"}
+                    "privacy", "terms", "favicon",
+                    # Cron runners: no student session; each route checks CRON_SECRET itself.
+                    "process_jobs_endpoint", "process_narration_endpoint"}
 
 # The one address a student can reach a human at, named once so the legal pages and the
 # account page cannot disagree about who to write to.
@@ -191,7 +194,9 @@ _ERROR_COPY = (
 def _student_error(exc):
     """Student-facing wording for a failure, with the real reason logged instead."""
     text = str(exc).strip() or exc.__class__.__name__
-    app.logger.warning("%s failed: %s", request.path, text)
+    # The job runner can report a failure outside any request.
+    app.logger.warning("%s failed: %s",
+                       request.path if has_request_context() else "background job", text)
     lowered = text.lower()
     if "unplayable" in lowered and "lesson" in lowered:
         return "The lesson failed its content checks. Try redrawing it or choose another topic."
@@ -243,7 +248,8 @@ def _bind_current_student():
     sid = session.get("sid")
     profile.set_current(sid)
 
-    if request.method in ("POST", "PATCH", "PUT", "DELETE"):
+    if request.method in ("POST", "PATCH", "PUT", "DELETE") \
+            and request.endpoint not in ("process_jobs_endpoint", "process_narration_endpoint"):
         given = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
         expected = session.get("_csrf", "")
         if not expected or not secrets.compare_digest(str(given), str(expected)):
@@ -309,16 +315,20 @@ def _lesson_sig(subject, topic, sid=None):
             + "|" + tutor.lesson_reference_fingerprint(subject, topic) + "|" + tutor.SCRIPT_VERSION + "|" + llm.PROVIDER)
 
 
-def _prefetch_narration(lesson):
-    """Warm the local narrator's audio for the opening lines while the student is still on
-    the first one, so playback never waits on synthesis.
+def _prefetch_narration(lesson, subject=None, topic=None):
+    """Warm the opening lines while the student is still on the first one, so playback
+    never waits on synthesis.
 
     Only the first few are queued at once: a lesson's whole narration would hold the
     narrator behind the lines the student actually reaches, and the rest are queued as
-    the playhead moves."""
-    lines = tutor.narration_lines(lesson)[:6] if lesson else []
-    if lines:
-        llm.prefetch_narration(lines)
+    the playhead moves. With blob storage configured the same groups the player asks for
+    go into narration_queue for the runner."""
+    lines = tutor.narration_lines(lesson) if lesson else []
+    if not lines:
+        return
+    llm.prefetch_narration(lines[:6])
+    if subject and topic:
+        _queue_narration_groups(lines[:12], subject, topic)
 
 
 def adapt_context(subject, topic, sid=None):
@@ -382,7 +392,9 @@ def generate_lesson(subject, topic, sid=None):
     )
     profile.save_lesson(subject, topic, lesson,
                         signature, sid=sid)
-    _prefetch_narration(lesson)
+    _prefetch_narration(lesson, subject, topic)
+    # Fill the opening clips in this request while the loading screen is still up.
+    _drain_narration(max_jobs=4, budget=20)
     return lesson
 
 
@@ -411,37 +423,164 @@ def lesson_state(subject, topic, work=False):
         message = _student_error(exc)
         profile.finish_generation(key, error=message)
         return "error", message, cached, segments, current_segment
-    # Save lesson to gen_jobs
-    profile.finish_generation(key)  # This will update status to ready
-    # Also save lesson_json
-    with profile._conn() as c:
-        c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
+    profile.finish_generation(key, lesson=lesson)
     return "ready", None, lesson, segments, current_segment
 
-    return "ready", None, lesson, segments, current_segment
+
+# --- Narration pre-generation and the job runner -------------------------------
+# A lesson's opening lines are queued as the same groups the player requests (current
+# sentence plus up to five following lines, under the server's length cap). A runner
+# drains the queue: the cron endpoint calls it, and a lesson that has just finished
+# generating drains a few clips before it answers, so the first lines are ready.
+
+NARRATION_GROUP_MAX = 5      # following lines sent with the current sentence
+NARRATION_GROUP_CHARS = 850  # server cap for one grouped clip
+
+
+def _narration_voice():
+    return llm.EDGE_VOICE if llm.narrator() == "edge" else llm.VOICESTUDIO_VOICE
+
+
+def _narration_mime(narrator=None):
+    return "audio/mpeg" if (narrator or llm.narrator()) == "edge" else "audio/wav"
+
+
+def _narration_script_version(subject, topic):
+    return hashlib.sha256(_lesson_sig(subject or "", topic or "").encode()).hexdigest()[:12]
+
+
+def _narration_text(lines):
+    """How a grouped clip is keyed. The client joins lines the same way, so a clip the
+    runner generated is the clip the player asks for."""
+    return " ".join(line if line.endswith((".", "?", "!")) else line + "." for line in lines)
+
+
+def _narration_key(text, subject, topic, voice=None, rate=None):
+    return profile.narration_cache_key(
+        text, voice or _narration_voice(), "+0Hz", rate or llm.NARRATION_RATE,
+        _narration_script_version(subject, topic))
+
+
+def _queue_narration_groups(lines, subject, topic, limit=12):
+    """Queue the opening lines for the runner. Without blob storage there is nowhere to
+    keep a finished clip, so the queue stays empty and clips are synthesised live."""
+    lines = [str(line or "").strip() for line in lines if str(line or "").strip()]
+    if not lines or not subject or not topic or not os.environ.get("BLOB_READ_WRITE_TOKEN"):
+        return 0
+    voice, rate = _narration_voice(), llm.NARRATION_RATE
+    version = _narration_script_version(subject, topic)
+    queued, i = 0, 0
+    while i < min(len(lines), limit):
+        group = [lines[i]]
+        for nxt in lines[i + 1:]:
+            if len(group) - 1 >= NARRATION_GROUP_MAX:
+                break
+            if len(_narration_text(group + [nxt])) > NARRATION_GROUP_CHARS:
+                break
+            group.append(nxt)
+        i += len(group)
+        profile.queue_narration(_narration_text(group), voice, "+0Hz", rate, version)
+        queued += 1
+    return queued
+
+
+def _put_narration_blob(cache_key, audio, mime, ext):
+    token = os.environ.get("BLOB_READ_WRITE_TOKEN")
+    if not token or not audio:
+        return None
+    resp = requests.put(
+        f"https://blob.vercel-storage.com/narration/{cache_key}.{ext}",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": mime,
+                 "x-content-type": mime, "x-add-random-suffix": "0"},
+        data=audio, timeout=30,
+    )
+    if not resp.ok:
+        return None
+    try:
+        return resp.json().get("url") or resp.headers.get("Location")
+    except ValueError:
+        return resp.headers.get("Location")
+
+
+def _synthesize_queued(text, voice):
+    """One queued clip: (audio, sentence boundaries, mime, file extension)."""
+    if voice == llm.EDGE_VOICE:
+        audio, ends = llm.narrate_group([text])
+        if not ends:
+            raise RuntimeError("Narration timing could not be verified")
+        return audio, ends, "audio/mpeg", "mp3"
+    audio, mime = llm.synthesize(text)
+    return audio, None, mime or "audio/wav", "wav"
+
+
+def process_narration_jobs(max_jobs=6, budget=25):
+    """Synthesise queued clips, one claim at a time so an early stop leaves the rest
+    pending. Returns what was stored and how many clips still wait."""
+    profile.release_stale_narration()
+    processed, started = [], time.time()
+    for _ in range(int(max_jobs)):
+        if processed and time.time() - started > budget:
+            break
+        jobs = profile.claim_narration(max_jobs=1)
+        if not jobs:
+            break
+        narration_id, text, voice, pitch, rate, script_version = jobs[0]
+        try:
+            audio, boundaries, mime, ext = _synthesize_queued(text, voice)
+            cache_key = profile.narration_cache_key(text, voice, pitch, rate, script_version)
+            url = _put_narration_blob(cache_key, audio, mime, ext)
+            if not url:
+                raise RuntimeError("Narration storage is not configured")
+            profile.finish_narration(narration_id, audio_blob_url=url, boundaries=boundaries)
+            processed.append({"id": narration_id, "status": "ready"})
+        except Exception as exc:
+            message = _student_error(exc)
+            profile.finish_narration(narration_id, error=message)
+            processed.append({"id": narration_id, "status": "error", "error": message})
+    profile.requeue_failed_narration(max_attempts=5)
+    return {"processed": processed, "pending": profile.narration_pending()}
+
+
+def _drain_narration(max_jobs=4, budget=20):
+    """Best effort: a narration fault never fails the lesson that triggered it."""
+    try:
+        return process_narration_jobs(max_jobs=max_jobs, budget=budget)
+    except Exception:
+        return {"processed": [], "pending": None}
+
+
+def _gkey_parts(key):
+    """Split a gen_jobs key: "{sid}|{subject}:{topic}|{revision}|{script_version}"."""
+    parts = (key or "").split("|")
+    if len(parts) < 2 or ":" not in parts[1]:
+        return None
+    try:
+        sid = int(parts[0])
+    except ValueError:
+        return None
+    subject, _, topic = parts[1].partition(":")
+    if not subject or not topic:
+        return None
+    return sid, subject, topic
 
 
 def process_generation_jobs(max_jobs=3):
-    """Process pending generation jobs. Called by Vercel Cron."""
-    import tutor
-    with _conn() as c:
-        rows = c.execute(
-            "SELECT key FROM gen_jobs WHERE status = 'pending' ORDER BY updated_at LIMIT ?",
-            (max_jobs,),
-        ).fetchall()
+    """Build lessons the loading screen queued. Called by the cron endpoint; the status
+    poll builds its own lesson inline, so this is the backstop for a closed tab."""
     processed = []
-    for row in rows:
-        key = row["key"]
-        subject, topic = key.split(":", 1) if ":" in key else (key, "")
-        if not subject or not topic:
+    for key in profile.pending_generation_keys(max_jobs):
+        parsed = _gkey_parts(key)
+        if parsed is None:
+            profile.finish_generation(key, error="This lesson request could not be read.")
+            processed.append({"key": key, "status": "error"})
             continue
+        sid, subject, topic = parsed
         if not profile.claim_generation(key):
             continue
         try:
-            lesson = tutor.generate_lesson(subject, topic)
-            profile.finish_generation(key)
-            with _conn() as c:
-                c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
+            lesson = generate_lesson(subject, topic, sid)
+            profile.finish_generation(key, lesson=lesson)
+            _drain_narration()
             processed.append({"key": key, "status": "ready"})
         except Exception as exc:
             message = _student_error(exc)
@@ -450,29 +589,27 @@ def process_generation_jobs(max_jobs=3):
     return {"processed": processed}
 
 
-@app.route("/api/admin/process-jobs", methods=["POST"])
+def _cron_authorized():
+    """Vercel Cron sends GET with `Authorization: Bearer $CRON_SECRET`. A manual trigger
+    may use the same header, X-Cron-Secret or ?secret=. No secret set means local use."""
+    expected = (os.environ.get("CRON_SECRET") or "").strip()
+    if not expected:
+        return True
+    header = request.headers.get("Authorization", "")
+    bearer = header[7:].strip() if header.lower().startswith("bearer ") else ""
+    supplied = (bearer or request.headers.get("X-Cron-Secret")
+                or request.args.get("secret") or "").strip()
+    return secrets.compare_digest(supplied, expected)
+
+
+@app.route("/api/admin/process-jobs", methods=["GET", "POST"])
 def process_jobs_endpoint():
-    """Vercel Cron endpoint to process generation jobs. Requires CRON_SECRET."""
-    cron_secret = request.headers.get("X-Cron-Secret") or request.args.get("secret")
-    expected = os.environ.get("CRON_SECRET")
-    if expected and cron_secret != expected:
+    """Drain the lesson and narration queues. Vercel Cron calls this with GET."""
+    if not _cron_authorized():
         return jsonify({"error": "Unauthorized"}), 401
     result = process_generation_jobs()
+    result["narration"] = process_narration_jobs()
     return jsonify(result)
-    stats = profile.get_topic_stats(subject, sid=sid).get(profile._key(subject, topic), {})
-    evidence = profile.lesson_evidence(subject, topic, sid)
-    state = profile.get_concepts(subject, topic, sid)
-    priorities = [concepts.concept_name(subject, topic, c["concept"])
-                  for c in state if c["p"] < 0.6]
-    return (
-        f"STUDENT CONTEXT: {stats.get('answers', 0)} recorded responses on this topic; "
-        "walkthrough self-checks may be included. Watching is not evidence of correctness. "
-        f"Concepts needing reinforcement: {', '.join(priorities) or 'none identified yet'}. "
-        "Teach foundations and full reasoning regardless of confidence. Spend extra time "
-        "on the supplied unresolved mistakes; never infer or invent earlier attempts. "
-        + ("Use the saved feedback to explain what to change next time." if evidence else
-           "No unresolved mistake with complete feedback is recorded here.")
-    )
 
 
 def _topic_rows(subject=None, sid=None):
@@ -1061,7 +1198,7 @@ def lesson(subject, topic):
         return redirect(url_for("subject", subject=subject))
     status, error, cached, segments, current_segment = lesson_state(subject, topic)
     if status == "ready":
-        _prefetch_narration(cached)
+        _prefetch_narration(cached, subject, topic)
     return render_template(
         "lesson.html",
         subject=subject,
@@ -1673,105 +1810,70 @@ def results_data(job_id):
 
 @app.route("/api/tts", methods=["POST"])
 def tts():
-    """Return the configured speaker or an explicit retryable failure."""
+    """Return the configured speaker or an explicit retryable failure.
+
+    A clip the runner already stored is served straight from blob storage. Otherwise the
+    current sentence (with the following lines when the speaker supports one grouped clip)
+    is synthesised now, and the next lines are queued for the runner so later sentences
+    do not wait."""
     if not llm.tts_available():
         return jsonify({"error": "server TTS unavailable"}), 501
     data = request.get_json(force=True)
     text = str(data.get("text", "")).strip()[:1000]
     if not text:
         return jsonify({"error": "empty"}), 400
-    
-    # Get voice config for cache key
-    voice = llm.EDGE_VOICE if llm.narrator() == "edge" else llm.VOICESTUDIO_VOICE
-    pitch = "+0Hz"
-    rate = llm.NARRATION_RATE
-    script_version = hashlib.sha256(_lesson_sig(data.get("subject", ""), data.get("topic", "")).encode()).hexdigest()[:12]
-    
+    subject = str(data.get("subject") or "")
+    topic = str(data.get("topic") or "")
+    narrator = llm.narrator()
+    upcoming = data.get("upcoming")
+    if upcoming and narrator == "edge":
+        if not isinstance(upcoming, list) or len(upcoming) > NARRATION_GROUP_MAX or not all(
+                isinstance(line, str) and line.strip() for line in upcoming):
+            return jsonify(error="Invalid narration group"), 400
+        if len(_narration_text([text, *upcoming])) > NARRATION_GROUP_CHARS:
+            return jsonify(error="Narration group too long"), 400
+    grouped = narrator == "edge" and isinstance(upcoming, list) and bool(upcoming)
+    lines = [text, *upcoming] if grouped else [text]
+    mime = _narration_mime(narrator)
     try:
-        upcoming = data.get("upcoming")
-        if upcoming and llm.narrator() == "edge":
-            if not isinstance(upcoming, list) or len(upcoming) > 5 or not all(
-                    isinstance(line, str) and line.strip() for line in upcoming):
-                return jsonify(error="Invalid narration group"), 400
-            lines = [text, *upcoming]
-            if sum(map(len, lines)) > 850:
-                return jsonify(error="Narration group too long"), 400
-            
-            # Check pre-generated cache first
-            cache_text = " ".join(line if line.endswith((".", "?", "!")) else line + "." for line in lines)
-            cache_key = profile.narration_cache_key(cache_text, voice, pitch, rate, script_version)
-            audio_url, boundaries = profile.get_narration(cache_key)
+        # The loading screen and the player send subject/topic, so the key matches the
+        # one the runner stored the clip under. Without them there is no cache to read.
+        if subject and topic:
+            cache_text = _narration_text(lines)
+            audio_url, boundaries = profile.get_narration(
+                _narration_key(cache_text, subject, topic))
             if audio_url:
-                # Fetch from Blob storage
-                import requests
-                resp = requests.get(audio_url, timeout=10)
-                if resp.ok:
-                    return app.response_class(resp.content, mimetype="audio/mpeg", headers={
-                        "X-Narration-Ends": ",".join(map(str, boundaries))})
-            
-            # Fall back to live synthesis
+                try:
+                    stored = requests.get(audio_url, timeout=10)
+                    if stored.ok and stored.content:
+                        headers = {"Cache-Control": "private, max-age=3600"}
+                        if grouped and boundaries:
+                            headers["X-Narration-Ends"] = ",".join(map(str, boundaries))
+                        return app.response_class(stored.content, mimetype=mime, headers=headers)
+                except requests.RequestException:
+                    pass
+        if grouped:
             audio, ends = llm.narrate_group(lines)
             if not ends:
                 return jsonify(error="Request individual lines"), 422
+            _queue_narration_groups(lines[1:], subject, topic, limit=len(lines))
             return app.response_class(audio, mimetype="audio/mpeg", headers={
                 "X-Narration-Ends": ",".join(map(str, ends))})
-        audio, mime = llm.synthesize(text)
-        return app.response_class(audio, mimetype=mime, headers={"Cache-Control":"private, no-store"})
+        audio, audio_mime = llm.synthesize(text)
+        return app.response_class(audio, mimetype=audio_mime, headers={
+            "Cache-Control": "private, no-store"})
     except llm.TtsWarming:
         return "", 204
     except Exception as exc:
         return jsonify({"error": _student_error(exc)}), 502
 
 
-@app.route("/api/admin/process-narration", methods=["POST"])
+@app.route("/api/admin/process-narration", methods=["GET", "POST"])
 def process_narration_endpoint():
-    """Vercel Cron endpoint to process narration queue. Requires CRON_SECRET."""
-    cron_secret = request.headers.get("X-Cron-Secret") or request.args.get("secret")
-    expected = os.environ.get("CRON_SECRET")
-    if expected and cron_secret != expected:
+    """Drain queued narration clips. Vercel Cron calls this with GET."""
+    if not _cron_authorized():
         return jsonify({"error": "Unauthorized"}), 401
-    
-    import llm
-    import requests
-    
-    processed = []
-    jobs = profile.claim_narration(max_jobs=10)
-    for job in jobs:
-        narration_id, text, voice, pitch, rate, script_version = job
-        try:
-            if voice == llm.EDGE_VOICE:
-                audio, boundaries = llm.narrate_group([text]) if " " not in text else llm.narrate_group(text.split(". "))
-            else:
-                # VoiceStudio - synthesize individually
-                audio, _ = llm.synthesize(text)
-                boundaries = None
-            
-            # Upload to Vercel Blob
-            blob_url = None
-            blob_token = os.environ.get("BLOB_READ_WRITE_TOKEN")
-            if blob_token and audio:
-                import hashlib
-                cache_key = profile.narration_cache_key(text, voice, pitch, rate, script_version)
-                blob_path = f"narration/{cache_key}.mp3"
-                headers = {"Authorization": f"Bearer {blob_token}", "Content-Type": "audio/mpeg"}
-                resp = requests.put(f"https://blob.vercel-storage.com/{blob_path}", 
-                                   headers=headers, data=audio, timeout=30)
-                if resp.ok:
-                    blob_url = resp.headers.get("Location") or f"https://blob.vercel-storage.com/{blob_path}"
-            
-            profile.finish_narration(narration_id, audio_blob_url=blob_url, 
-                                    boundaries=boundaries, error=None)
-            processed.append({"id": narration_id, "status": "ready", "blob_url": blob_url})
-        except Exception as exc:
-            profile.finish_narration(narration_id, error=_student_error(exc))
-            processed.append({"id": narration_id, "status": "error", "error": _student_error(exc)})
-    
-    # Requeue failed items that haven't exceeded max attempts
-    profile.requeue_failed_narration(max_attempts=5)
-    
-    return jsonify({"processed": processed})
-
-
+    return jsonify(process_narration_jobs(max_jobs=10, budget=60))
 
 
 def _drawing_allowed(subject, question):

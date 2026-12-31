@@ -24,6 +24,7 @@ The active account is set per request by the Flask app (set_current); background
 jobs pass an explicit sid.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -322,6 +323,12 @@ def init_db():
     with _conn() as c:
         for stmt in _render(_SCHEMA):
             c.script(stmt)
+        # gen_jobs existed before the loading screen tracked segments and a finished
+        # lesson, and CREATE TABLE IF NOT EXISTS leaves an old table untouched. Add any
+        # missing column on every start so an older database keeps working after deploy.
+        for col, ddl in GENERATION_COLUMNS:
+            if col not in c.columns("gen_jobs"):
+                c.execute(f"ALTER TABLE gen_jobs ADD COLUMN {col} {ddl}")
         if "avatar" not in c.columns("students"):
             c.execute("ALTER TABLE students ADD COLUMN " + ("IF NOT EXISTS " if PG else "") + "avatar TEXT")
         if "curriculum" not in c.columns("students"):
@@ -343,6 +350,10 @@ def init_db():
 
 def _tables(c):
     return c.tables()
+
+
+# Columns the loading screen needs on gen_jobs. Shared with tools/migrate.py.
+GENERATION_COLUMNS = (("segments", "TEXT"), ("current_segment", "INTEGER"), ("lesson_json", "TEXT"))
 
 
 def _migrate_multi_student(c):
@@ -1292,13 +1303,27 @@ def update_segment_status(key, segment_index, segment_status, lesson_json=None):
                 )
 
 
-def finish_generation(key, error=None):
+def finish_generation(key, error=None, lesson=None):
+    """Close a generation job. A finished lesson is stored with the job so the loading
+    screen can hand it over even before the per-student cache row is read back."""
     with _conn() as c:
         status = "error" if error else "ready"
         c.execute(
-            "UPDATE gen_jobs SET status = ?, error = ?, updated_at = ?, current_segment = ? WHERE key = ?",
-            (status, error, time.time(), None if status == "ready" else 0, key),
+            "UPDATE gen_jobs SET status = ?, error = ?, updated_at = ?, current_segment = ?, "
+            "lesson_json = COALESCE(?, lesson_json) WHERE key = ?",
+            (status, error, time.time(), None if status == "ready" else 0,
+             json.dumps(lesson) if lesson is not None else None, key),
         )
+
+
+def pending_generation_keys(limit=3):
+    """Keys the cron runner should build next, oldest request first."""
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT key FROM gen_jobs WHERE status = 'pending' ORDER BY updated_at LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+    return [row["key"] for row in rows]
 
 
 def generation_state(key):
@@ -1316,17 +1341,35 @@ def narration_cache_key(text, voice, pitch, rate, script_version):
 
 
 def queue_narration(text, voice, pitch, rate, script_version):
-    """Add a narration clip to the pre-generation queue."""
+    """Add a narration clip to the pre-generation queue. A clip that is already ready
+    stays ready; only a failed one is retried."""
     key = narration_cache_key(text, voice, pitch, rate, script_version)
     with _conn() as c:
         c.execute(
             """INSERT INTO narration_queue (cache_key, text, voice, pitch, rate, script_version, status, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
                ON CONFLICT(cache_key) DO UPDATE SET status = 'pending', updated_at = excluded.updated_at
-               WHERE narration_queue.status IN ('ready', 'error')""",
+               WHERE narration_queue.status = 'error'""",
             (key, text, voice, pitch, rate, script_version, time.time(), time.time()),
         )
     return key
+
+
+def narration_pending(max_jobs=6):
+    """How many queued clips are still waiting, for the runner report."""
+    with _conn() as c:
+        row = c.execute("SELECT COUNT(*) AS n FROM narration_queue WHERE status = 'pending'").fetchone()
+    return int(row["n"] or 0)
+
+
+def release_stale_narration(after=180):
+    """Return clips abandoned mid-synthesis by a crashed request to the queue."""
+    with _conn() as c:
+        c.execute(
+            "UPDATE narration_queue SET status = 'pending', updated_at = ? "
+            "WHERE status = 'running' AND updated_at < ?",
+            (time.time(), time.time() - after),
+        )
 
 
 def claim_narration(max_jobs=5):
@@ -1354,7 +1397,8 @@ def finish_narration(narration_id, audio_blob_url=None, boundaries=None, error=N
     with _conn() as c:
         status = "error" if error else "ready"
         c.execute(
-            "UPDATE narration_queue SET status = ?, audio_blob_url = ?, boundaries = ?, error = ?, updated_at = ? WHERE id = ?",
+            "UPDATE narration_queue SET status = ?, audio_blob_url = ?, boundaries = ?, error = ?, "
+            "attempts = attempts + 1, updated_at = ? WHERE id = ?",
             (status, audio_blob_url, json.dumps(boundaries) if boundaries else None, error, time.time(), narration_id),
         )
 

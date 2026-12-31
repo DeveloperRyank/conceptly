@@ -1,0 +1,2787 @@
+diff --git a/app.py b/app.py
+index e4e4ad3..83a5252 100644
+--- a/app.py
++++ b/app.py
+@@ -16,7 +16,8 @@ import re
+ import secrets
+ import time
+ 
+-from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
++import requests
++from flask import Flask, g, has_request_context, jsonify, redirect, render_template, request, session, url_for
+ from werkzeug.middleware.proxy_fix import ProxyFix
+ from werkzeug.utils import secure_filename
+ 
+@@ -90,7 +91,9 @@ app.config.update(
+ # Endpoints a visitor may reach without an account. Everything else belongs to whoever
+ # signed in, and the gate below refuses it otherwise.
+ PUBLIC_ENDPOINTS = {"static", "index", "sign_in", "sign_up", "sign_out", "onboarding",
+-                    "privacy", "terms", "favicon"}
++                    "privacy", "terms", "favicon",
++                    # Cron runners: no student session; each route checks CRON_SECRET itself.
++                    "process_jobs_endpoint", "process_narration_endpoint"}
+ 
+ # The one address a student can reach a human at, named once so the legal pages and the
+ # account page cannot disagree about who to write to.
+@@ -191,7 +194,9 @@ _ERROR_COPY = (
+ def _student_error(exc):
+     """Student-facing wording for a failure, with the real reason logged instead."""
+     text = str(exc).strip() or exc.__class__.__name__
+-    app.logger.warning("%s failed: %s", request.path, text)
++    # The job runner can report a failure outside any request.
++    app.logger.warning("%s failed: %s",
++                       request.path if has_request_context() else "background job", text)
+     lowered = text.lower()
+     if "unplayable" in lowered and "lesson" in lowered:
+         return "The lesson failed its content checks. Try redrawing it or choose another topic."
+@@ -243,7 +248,8 @@ def _bind_current_student():
+     sid = session.get("sid")
+     profile.set_current(sid)
+ 
+-    if request.method in ("POST", "PATCH", "PUT", "DELETE"):
++    if request.method in ("POST", "PATCH", "PUT", "DELETE") \
++            and request.endpoint not in ("process_jobs_endpoint", "process_narration_endpoint"):
+         given = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
+         expected = session.get("_csrf", "")
+         if not expected or not secrets.compare_digest(str(given), str(expected)):
+@@ -309,16 +315,20 @@ def _lesson_sig(subject, topic, sid=None):
+             + "|" + tutor.lesson_reference_fingerprint(subject, topic) + "|" + tutor.SCRIPT_VERSION + "|" + llm.PROVIDER)
+ 
+ 
+-def _prefetch_narration(lesson):
+-    """Warm the local narrator's audio for the opening lines while the student is still on
+-    the first one, so playback never waits on synthesis.
++def _prefetch_narration(lesson, subject=None, topic=None):
++    """Warm the opening lines while the student is still on the first one, so playback
++    never waits on synthesis.
+ 
+     Only the first few are queued at once: a lesson's whole narration would hold the
+     narrator behind the lines the student actually reaches, and the rest are queued as
+-    the playhead moves."""
+-    lines = tutor.narration_lines(lesson)[:6] if lesson else []
+-    if lines:
+-        llm.prefetch_narration(lines)
++    the playhead moves. With blob storage configured the same groups the player asks for
++    go into narration_queue for the runner."""
++    lines = tutor.narration_lines(lesson) if lesson else []
++    if not lines:
++        return
++    llm.prefetch_narration(lines[:6])
++    if subject and topic:
++        _queue_narration_groups(lines[:12], subject, topic)
+ 
+ 
+ def adapt_context(subject, topic, sid=None):
+@@ -382,7 +392,9 @@ def generate_lesson(subject, topic, sid=None):
+     )
+     profile.save_lesson(subject, topic, lesson,
+                         signature, sid=sid)
+-    _prefetch_narration(lesson)
++    _prefetch_narration(lesson, subject, topic)
++    # Fill the opening clips in this request while the loading screen is still up.
++    _drain_narration(max_jobs=4, budget=20)
+     return lesson
+ 
+ 
+@@ -411,37 +423,164 @@ def lesson_state(subject, topic, work=False):
+         message = _student_error(exc)
+         profile.finish_generation(key, error=message)
+         return "error", message, cached, segments, current_segment
+-    # Save lesson to gen_jobs
+-    profile.finish_generation(key)  # This will update status to ready
+-    # Also save lesson_json
+-    with profile._conn() as c:
+-        c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
++    profile.finish_generation(key, lesson=lesson)
+     return "ready", None, lesson, segments, current_segment
+ 
+-    return "ready", None, lesson, segments, current_segment
++
++# --- Narration pre-generation and the job runner -------------------------------
++# A lesson's opening lines are queued as the same groups the player requests (current
++# sentence plus up to five following lines, under the server's length cap). A runner
++# drains the queue: the cron endpoint calls it, and a lesson that has just finished
++# generating drains a few clips before it answers, so the first lines are ready.
++
++NARRATION_GROUP_MAX = 5      # following lines sent with the current sentence
++NARRATION_GROUP_CHARS = 850  # server cap for one grouped clip
++
++
++def _narration_voice():
++    return llm.EDGE_VOICE if llm.narrator() == "edge" else llm.VOICESTUDIO_VOICE
++
++
++def _narration_mime(narrator=None):
++    return "audio/mpeg" if (narrator or llm.narrator()) == "edge" else "audio/wav"
++
++
++def _narration_script_version(subject, topic):
++    return hashlib.sha256(_lesson_sig(subject or "", topic or "").encode()).hexdigest()[:12]
++
++
++def _narration_text(lines):
++    """How a grouped clip is keyed. The client joins lines the same way, so a clip the
++    runner generated is the clip the player asks for."""
++    return " ".join(line if line.endswith((".", "?", "!")) else line + "." for line in lines)
++
++
++def _narration_key(text, subject, topic, voice=None, rate=None):
++    return profile.narration_cache_key(
++        text, voice or _narration_voice(), "+0Hz", rate or llm.NARRATION_RATE,
++        _narration_script_version(subject, topic))
++
++
++def _queue_narration_groups(lines, subject, topic, limit=12):
++    """Queue the opening lines for the runner. Without blob storage there is nowhere to
++    keep a finished clip, so the queue stays empty and clips are synthesised live."""
++    lines = [str(line or "").strip() for line in lines if str(line or "").strip()]
++    if not lines or not subject or not topic or not os.environ.get("BLOB_READ_WRITE_TOKEN"):
++        return 0
++    voice, rate = _narration_voice(), llm.NARRATION_RATE
++    version = _narration_script_version(subject, topic)
++    queued, i = 0, 0
++    while i < min(len(lines), limit):
++        group = [lines[i]]
++        for nxt in lines[i + 1:]:
++            if len(group) - 1 >= NARRATION_GROUP_MAX:
++                break
++            if len(_narration_text(group + [nxt])) > NARRATION_GROUP_CHARS:
++                break
++            group.append(nxt)
++        i += len(group)
++        profile.queue_narration(_narration_text(group), voice, "+0Hz", rate, version)
++        queued += 1
++    return queued
++
++
++def _put_narration_blob(cache_key, audio, mime, ext):
++    token = os.environ.get("BLOB_READ_WRITE_TOKEN")
++    if not token or not audio:
++        return None
++    resp = requests.put(
++        f"https://blob.vercel-storage.com/narration/{cache_key}.{ext}",
++        headers={"Authorization": f"Bearer {token}", "Content-Type": mime,
++                 "x-content-type": mime, "x-add-random-suffix": "0"},
++        data=audio, timeout=30,
++    )
++    if not resp.ok:
++        return None
++    try:
++        return resp.json().get("url") or resp.headers.get("Location")
++    except ValueError:
++        return resp.headers.get("Location")
++
++
++def _synthesize_queued(text, voice):
++    """One queued clip: (audio, sentence boundaries, mime, file extension)."""
++    if voice == llm.EDGE_VOICE:
++        audio, ends = llm.narrate_group([text])
++        if not ends:
++            raise RuntimeError("Narration timing could not be verified")
++        return audio, ends, "audio/mpeg", "mp3"
++    audio, mime = llm.synthesize(text)
++    return audio, None, mime or "audio/wav", "wav"
++
++
++def process_narration_jobs(max_jobs=6, budget=25):
++    """Synthesise queued clips, one claim at a time so an early stop leaves the rest
++    pending. Returns what was stored and how many clips still wait."""
++    profile.release_stale_narration()
++    processed, started = [], time.time()
++    for _ in range(int(max_jobs)):
++        if processed and time.time() - started > budget:
++            break
++        jobs = profile.claim_narration(max_jobs=1)
++        if not jobs:
++            break
++        narration_id, text, voice, pitch, rate, script_version = jobs[0]
++        try:
++            audio, boundaries, mime, ext = _synthesize_queued(text, voice)
++            cache_key = profile.narration_cache_key(text, voice, pitch, rate, script_version)
++            url = _put_narration_blob(cache_key, audio, mime, ext)
++            if not url:
++                raise RuntimeError("Narration storage is not configured")
++            profile.finish_narration(narration_id, audio_blob_url=url, boundaries=boundaries)
++            processed.append({"id": narration_id, "status": "ready"})
++        except Exception as exc:
++            message = _student_error(exc)
++            profile.finish_narration(narration_id, error=message)
++            processed.append({"id": narration_id, "status": "error", "error": message})
++    profile.requeue_failed_narration(max_attempts=5)
++    return {"processed": processed, "pending": profile.narration_pending()}
++
++
++def _drain_narration(max_jobs=4, budget=20):
++    """Best effort: a narration fault never fails the lesson that triggered it."""
++    try:
++        return process_narration_jobs(max_jobs=max_jobs, budget=budget)
++    except Exception:
++        return {"processed": [], "pending": None}
++
++
++def _gkey_parts(key):
++    """Split a gen_jobs key: "{sid}|{subject}:{topic}|{revision}|{script_version}"."""
++    parts = (key or "").split("|")
++    if len(parts) < 2 or ":" not in parts[1]:
++        return None
++    try:
++        sid = int(parts[0])
++    except ValueError:
++        return None
++    subject, _, topic = parts[1].partition(":")
++    if not subject or not topic:
++        return None
++    return sid, subject, topic
+ 
+ 
+ def process_generation_jobs(max_jobs=3):
+-    """Process pending generation jobs. Called by Vercel Cron."""
+-    import tutor
+-    with _conn() as c:
+-        rows = c.execute(
+-            "SELECT key FROM gen_jobs WHERE status = 'pending' ORDER BY updated_at LIMIT ?",
+-            (max_jobs,),
+-        ).fetchall()
++    """Build lessons the loading screen queued. Called by the cron endpoint; the status
++    poll builds its own lesson inline, so this is the backstop for a closed tab."""
+     processed = []
+-    for row in rows:
+-        key = row["key"]
+-        subject, topic = key.split(":", 1) if ":" in key else (key, "")
+-        if not subject or not topic:
++    for key in profile.pending_generation_keys(max_jobs):
++        parsed = _gkey_parts(key)
++        if parsed is None:
++            profile.finish_generation(key, error="This lesson request could not be read.")
++            processed.append({"key": key, "status": "error"})
+             continue
++        sid, subject, topic = parsed
+         if not profile.claim_generation(key):
+             continue
+         try:
+-            lesson = tutor.generate_lesson(subject, topic)
+-            profile.finish_generation(key)
+-            with _conn() as c:
+-                c.execute("UPDATE gen_jobs SET lesson_json = ? WHERE key = ?", (json.dumps(lesson), key))
++            lesson = generate_lesson(subject, topic, sid)
++            profile.finish_generation(key, lesson=lesson)
++            _drain_narration()
+             processed.append({"key": key, "status": "ready"})
+         except Exception as exc:
+             message = _student_error(exc)
+@@ -450,29 +589,27 @@ def process_generation_jobs(max_jobs=3):
+     return {"processed": processed}
+ 
+ 
+-@app.route("/api/admin/process-jobs", methods=["POST"])
++def _cron_authorized():
++    """Vercel Cron sends GET with `Authorization: Bearer $CRON_SECRET`. A manual trigger
++    may use the same header, X-Cron-Secret or ?secret=. No secret set means local use."""
++    expected = (os.environ.get("CRON_SECRET") or "").strip()
++    if not expected:
++        return True
++    header = request.headers.get("Authorization", "")
++    bearer = header[7:].strip() if header.lower().startswith("bearer ") else ""
++    supplied = (bearer or request.headers.get("X-Cron-Secret")
++                or request.args.get("secret") or "").strip()
++    return secrets.compare_digest(supplied, expected)
++
++
++@app.route("/api/admin/process-jobs", methods=["GET", "POST"])
+ def process_jobs_endpoint():
+-    """Vercel Cron endpoint to process generation jobs. Requires CRON_SECRET."""
+-    cron_secret = request.headers.get("X-Cron-Secret") or request.args.get("secret")
+-    expected = os.environ.get("CRON_SECRET")
+-    if expected and cron_secret != expected:
++    """Drain the lesson and narration queues. Vercel Cron calls this with GET."""
++    if not _cron_authorized():
+         return jsonify({"error": "Unauthorized"}), 401
+     result = process_generation_jobs()
++    result["narration"] = process_narration_jobs()
+     return jsonify(result)
+-    stats = profile.get_topic_stats(subject, sid=sid).get(profile._key(subject, topic), {})
+-    evidence = profile.lesson_evidence(subject, topic, sid)
+-    state = profile.get_concepts(subject, topic, sid)
+-    priorities = [concepts.concept_name(subject, topic, c["concept"])
+-                  for c in state if c["p"] < 0.6]
+-    return (
+-        f"STUDENT CONTEXT: {stats.get('answers', 0)} recorded responses on this topic; "
+-        "walkthrough self-checks may be included. Watching is not evidence of correctness. "
+-        f"Concepts needing reinforcement: {', '.join(priorities) or 'none identified yet'}. "
+-        "Teach foundations and full reasoning regardless of confidence. Spend extra time "
+-        "on the supplied unresolved mistakes; never infer or invent earlier attempts. "
+-        + ("Use the saved feedback to explain what to change next time." if evidence else
+-           "No unresolved mistake with complete feedback is recorded here.")
+-    )
+ 
+ 
+ def _topic_rows(subject=None, sid=None):
+@@ -1061,7 +1198,7 @@ def lesson(subject, topic):
+         return redirect(url_for("subject", subject=subject))
+     status, error, cached, segments, current_segment = lesson_state(subject, topic)
+     if status == "ready":
+-        _prefetch_narration(cached)
++        _prefetch_narration(cached, subject, topic)
+     return render_template(
+         "lesson.html",
+         subject=subject,
+@@ -1673,105 +1810,70 @@ def results_data(job_id):
+ 
+ @app.route("/api/tts", methods=["POST"])
+ def tts():
+-    """Return the configured speaker or an explicit retryable failure."""
++    """Return the configured speaker or an explicit retryable failure.
++
++    A clip the runner already stored is served straight from blob storage. Otherwise the
++    current sentence (with the following lines when the speaker supports one grouped clip)
++    is synthesised now, and the next lines are queued for the runner so later sentences
++    do not wait."""
+     if not llm.tts_available():
+         return jsonify({"error": "server TTS unavailable"}), 501
+     data = request.get_json(force=True)
+     text = str(data.get("text", "")).strip()[:1000]
+     if not text:
+         return jsonify({"error": "empty"}), 400
+-    
+-    # Get voice config for cache key
+-    voice = llm.EDGE_VOICE if llm.narrator() == "edge" else llm.VOICESTUDIO_VOICE
+-    pitch = "+0Hz"
+-    rate = llm.NARRATION_RATE
+-    script_version = hashlib.sha256(_lesson_sig(data.get("subject", ""), data.get("topic", "")).encode()).hexdigest()[:12]
+-    
++    subject = str(data.get("subject") or "")
++    topic = str(data.get("topic") or "")
++    narrator = llm.narrator()
++    upcoming = data.get("upcoming")
++    if upcoming and narrator == "edge":
++        if not isinstance(upcoming, list) or len(upcoming) > NARRATION_GROUP_MAX or not all(
++                isinstance(line, str) and line.strip() for line in upcoming):
++            return jsonify(error="Invalid narration group"), 400
++        if len(_narration_text([text, *upcoming])) > NARRATION_GROUP_CHARS:
++            return jsonify(error="Narration group too long"), 400
++    grouped = narrator == "edge" and isinstance(upcoming, list) and bool(upcoming)
++    lines = [text, *upcoming] if grouped else [text]
++    mime = _narration_mime(narrator)
+     try:
+-        upcoming = data.get("upcoming")
+-        if upcoming and llm.narrator() == "edge":
+-            if not isinstance(upcoming, list) or len(upcoming) > 5 or not all(
+-                    isinstance(line, str) and line.strip() for line in upcoming):
+-                return jsonify(error="Invalid narration group"), 400
+-            lines = [text, *upcoming]
+-            if sum(map(len, lines)) > 850:
+-                return jsonify(error="Narration group too long"), 400
+-            
+-            # Check pre-generated cache first
+-            cache_text = " ".join(line if line.endswith((".", "?", "!")) else line + "." for line in lines)
+-            cache_key = profile.narration_cache_key(cache_text, voice, pitch, rate, script_version)
+-            audio_url, boundaries = profile.get_narration(cache_key)
++        # The loading screen and the player send subject/topic, so the key matches the
++        # one the runner stored the clip under. Without them there is no cache to read.
++        if subject and topic:
++            cache_text = _narration_text(lines)
++            audio_url, boundaries = profile.get_narration(
++                _narration_key(cache_text, subject, topic))
+             if audio_url:
+-                # Fetch from Blob storage
+-                import requests
+-                resp = requests.get(audio_url, timeout=10)
+-                if resp.ok:
+-                    return app.response_class(resp.content, mimetype="audio/mpeg", headers={
+-                        "X-Narration-Ends": ",".join(map(str, boundaries))})
+-            
+-            # Fall back to live synthesis
++                try:
++                    stored = requests.get(audio_url, timeout=10)
++                    if stored.ok and stored.content:
++                        headers = {"Cache-Control": "private, max-age=3600"}
++                        if grouped and boundaries:
++                            headers["X-Narration-Ends"] = ",".join(map(str, boundaries))
++                        return app.response_class(stored.content, mimetype=mime, headers=headers)
++                except requests.RequestException:
++                    pass
++        if grouped:
+             audio, ends = llm.narrate_group(lines)
+             if not ends:
+                 return jsonify(error="Request individual lines"), 422
++            _queue_narration_groups(lines[1:], subject, topic, limit=len(lines))
+             return app.response_class(audio, mimetype="audio/mpeg", headers={
+                 "X-Narration-Ends": ",".join(map(str, ends))})
+-        audio, mime = llm.synthesize(text)
+-        return app.response_class(audio, mimetype=mime, headers={"Cache-Control":"private, no-store"})
++        audio, audio_mime = llm.synthesize(text)
++        return app.response_class(audio, mimetype=audio_mime, headers={
++            "Cache-Control": "private, no-store"})
+     except llm.TtsWarming:
+         return "", 204
+     except Exception as exc:
+         return jsonify({"error": _student_error(exc)}), 502
+ 
+ 
+-@app.route("/api/admin/process-narration", methods=["POST"])
++@app.route("/api/admin/process-narration", methods=["GET", "POST"])
+ def process_narration_endpoint():
+-    """Vercel Cron endpoint to process narration queue. Requires CRON_SECRET."""
+-    cron_secret = request.headers.get("X-Cron-Secret") or request.args.get("secret")
+-    expected = os.environ.get("CRON_SECRET")
+-    if expected and cron_secret != expected:
++    """Drain queued narration clips. Vercel Cron calls this with GET."""
++    if not _cron_authorized():
+         return jsonify({"error": "Unauthorized"}), 401
+-    
+-    import llm
+-    import requests
+-    
+-    processed = []
+-    jobs = profile.claim_narration(max_jobs=10)
+-    for job in jobs:
+-        narration_id, text, voice, pitch, rate, script_version = job
+-        try:
+-            if voice == llm.EDGE_VOICE:
+-                audio, boundaries = llm.narrate_group([text]) if " " not in text else llm.narrate_group(text.split(". "))
+-            else:
+-                # VoiceStudio - synthesize individually
+-                audio, _ = llm.synthesize(text)
+-                boundaries = None
+-            
+-            # Upload to Vercel Blob
+-            blob_url = None
+-            blob_token = os.environ.get("BLOB_READ_WRITE_TOKEN")
+-            if blob_token and audio:
+-                import hashlib
+-                cache_key = profile.narration_cache_key(text, voice, pitch, rate, script_version)
+-                blob_path = f"narration/{cache_key}.mp3"
+-                headers = {"Authorization": f"Bearer {blob_token}", "Content-Type": "audio/mpeg"}
+-                resp = requests.put(f"https://blob.vercel-storage.com/{blob_path}", 
+-                                   headers=headers, data=audio, timeout=30)
+-                if resp.ok:
+-                    blob_url = resp.headers.get("Location") or f"https://blob.vercel-storage.com/{blob_path}"
+-            
+-            profile.finish_narration(narration_id, audio_blob_url=blob_url, 
+-                                    boundaries=boundaries, error=None)
+-            processed.append({"id": narration_id, "status": "ready", "blob_url": blob_url})
+-        except Exception as exc:
+-            profile.finish_narration(narration_id, error=_student_error(exc))
+-            processed.append({"id": narration_id, "status": "error", "error": _student_error(exc)})
+-    
+-    # Requeue failed items that haven't exceeded max attempts
+-    profile.requeue_failed_narration(max_attempts=5)
+-    
+-    return jsonify({"processed": processed})
+-
+-
++    return jsonify(process_narration_jobs(max_jobs=10, budget=60))
+ 
+ 
+ def _drawing_allowed(subject, question):
+diff --git a/profile.py b/profile.py
+index 2b87aa8..300ca4a 100644
+--- a/profile.py
++++ b/profile.py
+@@ -24,6 +24,7 @@ The active account is set per request by the Flask app (set_current); background
+ jobs pass an explicit sid.
+ """
+ 
++import hashlib
+ import json
+ import os
+ import re
+@@ -322,6 +323,12 @@ def init_db():
+     with _conn() as c:
+         for stmt in _render(_SCHEMA):
+             c.script(stmt)
++        # gen_jobs existed before the loading screen tracked segments and a finished
++        # lesson, and CREATE TABLE IF NOT EXISTS leaves an old table untouched. Add any
++        # missing column on every start so an older database keeps working after deploy.
++        for col, ddl in GENERATION_COLUMNS:
++            if col not in c.columns("gen_jobs"):
++                c.execute(f"ALTER TABLE gen_jobs ADD COLUMN {col} {ddl}")
+         if "avatar" not in c.columns("students"):
+             c.execute("ALTER TABLE students ADD COLUMN " + ("IF NOT EXISTS " if PG else "") + "avatar TEXT")
+         if "curriculum" not in c.columns("students"):
+@@ -345,6 +352,10 @@ def _tables(c):
+     return c.tables()
+ 
+ 
++# Columns the loading screen needs on gen_jobs. Shared with tools/migrate.py.
++GENERATION_COLUMNS = (("segments", "TEXT"), ("current_segment", "INTEGER"), ("lesson_json", "TEXT"))
++
++
+ def _migrate_multi_student(c):
+     """Single-student schema -> per-student rows. Old data all belongs to account 1."""
+     tables = _tables(c)
+@@ -1292,15 +1303,29 @@ def update_segment_status(key, segment_index, segment_status, lesson_json=None):
+                 )
+ 
+ 
+-def finish_generation(key, error=None):
++def finish_generation(key, error=None, lesson=None):
++    """Close a generation job. A finished lesson is stored with the job so the loading
++    screen can hand it over even before the per-student cache row is read back."""
+     with _conn() as c:
+         status = "error" if error else "ready"
+         c.execute(
+-            "UPDATE gen_jobs SET status = ?, error = ?, updated_at = ?, current_segment = ? WHERE key = ?",
+-            (status, error, time.time(), None if status == "ready" else 0, key),
++            "UPDATE gen_jobs SET status = ?, error = ?, updated_at = ?, current_segment = ?, "
++            "lesson_json = COALESCE(?, lesson_json) WHERE key = ?",
++            (status, error, time.time(), None if status == "ready" else 0,
++             json.dumps(lesson) if lesson is not None else None, key),
+         )
+ 
+ 
++def pending_generation_keys(limit=3):
++    """Keys the cron runner should build next, oldest request first."""
++    with _conn() as c:
++        rows = c.execute(
++            "SELECT key FROM gen_jobs WHERE status = 'pending' ORDER BY updated_at LIMIT ?",
++            (int(limit),),
++        ).fetchall()
++    return [row["key"] for row in rows]
++
++
+ def generation_state(key):
+     with _conn() as c:
+         row = c.execute("SELECT status, error, segments, current_segment, lesson_json FROM gen_jobs WHERE key = ?", (key,)).fetchone()
+@@ -1316,19 +1341,37 @@ def narration_cache_key(text, voice, pitch, rate, script_version):
+ 
+ 
+ def queue_narration(text, voice, pitch, rate, script_version):
+-    """Add a narration clip to the pre-generation queue."""
++    """Add a narration clip to the pre-generation queue. A clip that is already ready
++    stays ready; only a failed one is retried."""
+     key = narration_cache_key(text, voice, pitch, rate, script_version)
+     with _conn() as c:
+         c.execute(
+             """INSERT INTO narration_queue (cache_key, text, voice, pitch, rate, script_version, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                ON CONFLICT(cache_key) DO UPDATE SET status = 'pending', updated_at = excluded.updated_at
+-               WHERE narration_queue.status IN ('ready', 'error')""",
++               WHERE narration_queue.status = 'error'""",
+             (key, text, voice, pitch, rate, script_version, time.time(), time.time()),
+         )
+     return key
+ 
+ 
++def narration_pending(max_jobs=6):
++    """How many queued clips are still waiting, for the runner report."""
++    with _conn() as c:
++        row = c.execute("SELECT COUNT(*) AS n FROM narration_queue WHERE status = 'pending'").fetchone()
++    return int(row["n"] or 0)
++
++
++def release_stale_narration(after=180):
++    """Return clips abandoned mid-synthesis by a crashed request to the queue."""
++    with _conn() as c:
++        c.execute(
++            "UPDATE narration_queue SET status = 'pending', updated_at = ? "
++            "WHERE status = 'running' AND updated_at < ?",
++            (time.time(), time.time() - after),
++        )
++
++
+ def claim_narration(max_jobs=5):
+     """Claim pending narration jobs for processing. Returns list of (id, text, voice, pitch, rate, script_version)."""
+     now = time.time()
+@@ -1354,7 +1397,8 @@ def finish_narration(narration_id, audio_blob_url=None, boundaries=None, error=N
+     with _conn() as c:
+         status = "error" if error else "ready"
+         c.execute(
+-            "UPDATE narration_queue SET status = ?, audio_blob_url = ?, boundaries = ?, error = ?, updated_at = ? WHERE id = ?",
++            "UPDATE narration_queue SET status = ?, audio_blob_url = ?, boundaries = ?, error = ?, "
++            "attempts = attempts + 1, updated_at = ? WHERE id = ?",
+             (status, audio_blob_url, json.dumps(boundaries) if boundaries else None, error, time.time(), narration_id),
+         )
+ 
+diff --git a/static/js/lesson.js b/static/js/lesson.js
+index 169bb2e..33af230 100644
+--- a/static/js/lesson.js
++++ b/static/js/lesson.js
+@@ -259,6 +259,15 @@ function paint(b) {
+     "aria-valuenow",
+     Math.round((100 * (index + 1)) / course.length),
+   );
++  // Motion player (?player=motion): animate this beat in the SVG scene instead
++  // of DOM ink. Interactive simulations/labs keep the legacy path below.
++  if (window.MotionStage && MotionStage.usable(b) && MotionStage.showBeat(b)) {
++    byId("working").replaceChildren();
++    fitBoard();
++    drawBoard = (p) => MotionStage.setProgress(p);
++    renderInk(0);
++    return;
++  }
+   const working = byId("working");
+   // Keep existing ink in place. Only new reasoning gets a writing animation.
+   const retained = new Map();
+@@ -441,6 +450,28 @@ function prepareCheck(b) {
+         Voice.preload(spokenMath(end.followUp));
+     });
+ }
++// Warm the audio for the opening lines while the first one is still on screen.
++function prefetch_narration(lines) {
++  const seen = new Set();
++  for (const raw of lines || []) {
++    const line = spokenMath(raw || "");
++    if (!line || seen.has(line)) continue;
++    seen.add(line);
++    if (seen.size > 5) break;
++    Voice.preload(line);
++  }
++}
++// The current line plus up to five that follow it (in this beat and the next ones), so
++// the voice request can return one grouped clip instead of one request per sentence.
++function upcomingLines(i, c) {
++  const out = [];
++  for (let k = i; k < course.length && out.length < 1 + 5; k++) {
++    const parts = course[k].chunks;
++    for (let j = k === i ? c : 0; j < parts.length && out.length < 1 + 5; j++)
++      out.push(spokenMath(parts[j] || course[k].title || ""));
++  }
++  return out.filter(Boolean);
++}
+ function playPart() {
+   halt();
+   if (!course.length || paused) return;
+@@ -450,7 +481,7 @@ function playPart() {
+   }
+   const b = course[index];
+   paint(b);
+-  Voice.plan([spokenMath(b.chunks[chunk] || b.title)]);
++  Voice.plan(upcomingLines(index, chunk));
+   speakLine(
+     b.chunks[chunk] || b.title,
+     () => {
+@@ -459,6 +490,7 @@ function playPart() {
+         playPart();
+       } else {
+         afterPart(b);
++      }
+     },
+     b,
+   );
+@@ -518,6 +550,7 @@ function finishLesson() {
+   endMic();
+   drawer.close();
+   byId("illustration").dispose?.();
++  window.MotionStage?.dispose?.();
+   byId("finish-title").textContent = reviewing
+     ? "Review complete"
+     : "Lesson complete";
+@@ -912,8 +945,6 @@ function load(data) {
+   recordActivity(false);
+   playPart();
+   startConversation();
+-  startConversation();
+-}
+ }
+ function failed(message) {
+   const old = cacheRead(keyLesson);
+diff --git a/static/js/motion/adapter.js b/static/js/motion/adapter.js
+index ba1d90a..642b5f0 100644
+--- a/static/js/motion/adapter.js
++++ b/static/js/motion/adapter.js
+@@ -1,6 +1,8 @@
+-// Adapter: Convert new motion format to legacy format for backward compatibility
++// Adapter between the legacy lesson format the generator emits and the motion
++// lesson format the MotionEngine plays. Both directions are pure data transforms,
++// so they can be unit-tested without a browser.
+ //
+-// New format (motion):
++// Motion format:
+ // {
+ //   "title": "Lesson title",
+ //   "steps": [
+@@ -9,14 +11,14 @@
+ //       "say": ["Sentence 1.", "Sentence 2."],
+ //       "math": [{"latex": "x = 2", "speak": "x equals two"}],
+ //       "timeline": [
+-//         {"at": 0, "id": "stable_id", "action": "draw", "params": {"type": "number_line", "range": [-6, 6]}},
+-//         {"at": 1, "id": "same_id", "action": "move", "params": {"type": "slide", "from": 0, "to": 3}}
++//         {"at": 0, "id": "axes", "action": "draw", "params": {"type": "number_line", "range": [-6, 6]}},
++//         {"at": 1, "id": "dot-3-move", "action": "move", "params": {"target": "dot-3", "from": 0, "to": 3}}
+ //       ]
+ //     }
+ //   ]
+ // }
+ //
+-// Legacy format (old):
++// Legacy format:
+ // {
+ //   "title": "Lesson title",
+ //   "steps": [
+@@ -27,215 +29,333 @@
+ //   ]
+ // }
+ 
+-function adaptMotionToLegacy(motionLesson) {
+-  if (!motionLesson || !motionLesson.steps || !Array.isArray(motionLesson.steps)) {
+-    return motionLesson; // Already legacy or invalid
+-  }
+-
+-  const legacySteps = [];
+-  let currentCaption = null;
+-  let currentConcept = null;
+-
+-  for (const step of motionLesson.steps) {
+-    const concept = step.concept;
+-    const say = step.say || [];
+-    const math = step.math || [];
+-    const timeline = step.timeline || [];
+-
+-    if (!say.length && !timeline.length) continue;
+-
+-    // Start a new caption/sheet if concept changes
+-    if (concept !== currentConcept) {
+-      currentConcept = concept;
+-      const conceptName = CONCEPT_NAMES?.[concept] || concept.replace(/_/g, ' ');
+-      legacySteps.push({ op: "caption", text: conceptName });
+-    }
++function conceptLabel(concept) {
++  if (!concept) return "Lesson";
++  const names =
++    typeof CONCEPT_NAMES !== "undefined" && CONCEPT_NAMES ? CONCEPT_NAMES : null;
++  return (
++    (names && names[concept]) ||
++    String(concept).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())
++  );
++}
+ 
+-    // Convert each say sentence to a say operation
+-    for (let i = 0; i < say.length; i++) {
+-      const sentence = say[i];
+-      if (!sentence || !sentence.trim()) continue;
++function stepArray(lesson) {
++  return lesson && Array.isArray(lesson.steps) ? lesson.steps : null;
++}
+ 
+-      const sayOp = { op: "say", text: sentence };
+-      if (concept) sayOp.concept = concept;
+-      legacySteps.push(sayOp);
++function isLegacyLesson(lesson) {
++  const steps = stepArray(lesson);
++  if (!steps || !steps.length) return false;
++  return steps.some((s) => s && (typeof s.op === "string" || s.narration != null));
++}
+ 
+-      // Convert timeline cues that belong to this sentence (at == i)
+-      const sentenceCues = timeline.filter(cue => cue.at === i);
+-      for (const cue of sentenceCues) {
+-        const legacyAction = convertCueToLegacyAction(cue, concept);
+-        if (legacyAction) legacySteps.push(legacyAction);
+-      }
+-    }
++function isMotionLesson(lesson) {
++  const steps = stepArray(lesson);
++  if (!steps || !steps.length) return false;
++  return steps.some(
++    (s) =>
++      s &&
++      typeof s.op !== "string" &&
++      (Array.isArray(s.say) ||
++        Array.isArray(s.timeline) ||
++        Array.isArray(s.math)),
++  );
++}
+ 
+-    // Convert math formulas as say operations
+-    for (const m of math) {
+-      if (m.speak && m.speak.trim()) {
+-        legacySteps.push({ op: "say", text: m.speak, concept: concept || null });
+-      }
+-    }
+-  }
++// ---- Motion -> Legacy ----
+ 
+-  return { title: motionLesson.title, steps: legacySteps };
+-}
++const DRAW_TO_FIGURE = {
++  number_line: "number_line",
++  coordinate: "graph_axes",
++  geometry: "geometry",
++  physics_diagram: "physics",
++  house: "house",
++  dot: "dot",
++  arrow: "arrow",
++  brace: "brace",
++  label: "label",
++  axis: "axis",
++  grid: "grid",
++  formula: "formula",
++  instruction: "instruction",
++};
+ 
+ function convertCueToLegacyAction(cue, concept) {
++  if (!cue || !cue.action || !cue.params) return null;
+   const { id, action, params } = cue;
+-  if (!action || !params) return null;
+-
+   switch (action) {
+-    case "draw":
+-      // Convert draw params to figure/template action
+-      const { type, ...drawParams } = params;
+-      const figureName = mapDrawTypeToFigure(type);
++    case "draw": {
++      const { type, ...rest } = params;
++      const figureName = DRAW_TO_FIGURE[type];
+       if (!figureName) return null;
+       return {
+         op: "figure",
+         name: figureName,
+         variant: params.variant || "default",
+-        labels: extractLabels(params),
+-        id: id
++        labels: rest,
++        id,
+       };
+-
++    }
+     case "write":
+       return {
+         op: "write",
+         text: params.text || "",
+-        id: id,
+-        concept: concept
++        id,
++        concept: concept || undefined,
+       };
+-
+-    case "move":
+-      // Move becomes a figure update or draw action
+-      return {
+-        op: "figure",
+-        name: "motion_move",
+-        variant: "move",
+-        labels: { id, from: params.from, to: params.to, type: params.type || "slide" },
+-        id: id
+-      };
+-
+     case "swap":
+-      // Text morph - treat as write
+       return {
+         op: "write",
+         text: params.toText || params.text || "",
+-        id: id
++        id,
+       };
+-
++    case "handle":
++    case "pulse":
++      // Highlighting a scene element has no legacy drawing op; the text itself
++      // stays on the board, so the lesson keeps its meaning.
++      return null;
++    case "focus":
++    case "fade":
++    case "clear":
++      return null;
++    case "arrow":
++      if (params.from != null || params.to != null)
++        return {
++          op: "figure",
++          name: "arrow",
++          variant: "default",
++          labels: { from: params.from, to: params.to, label: params.label },
++          id,
++        };
++      return null;
+     case "brace":
+       return {
+         op: "figure",
+         name: "brace",
+         variant: "default",
+         labels: { from: params.from, to: params.to, label: params.label },
+-        id: id
+-      };
+-
+-    case "arrow":
+-      return {
+-        op: "figure",
+-        name: "arrow",
+-        variant: "default",
+-        labels: { from: params.from, to: params.to, label: params.label },
+-        id: id
++        id,
+       };
++    default:
++      return null;
++  }
++}
+ 
+-    case "pulse":
+-      return {
+-        op: "highlight",
+-        target: id,
+-        id: id
+-      };
++function adaptMotionToLegacy(motionLesson) {
++  if (!isMotionLesson(motionLesson)) return motionLesson;
++  const legacySteps = [];
++  let currentConcept = null;
++  let captionOpen = false;
+ 
+-    case "focus":
+-      return {
+-        op: "highlight",
+-        target: id,
+-        id: id
+-      };
++  for (const step of motionLesson.steps) {
++    if (!step || typeof step.op === "string") continue;
++    const concept = step.concept || null;
++    const say = Array.isArray(step.say) ? step.say : [];
++    const math = Array.isArray(step.math) ? step.math : [];
++    const timeline = Array.isArray(step.timeline) ? step.timeline : [];
++    if (!say.length && !timeline.length && !math.length) continue;
+ 
+-    case "fade":
+-      return {
+-        op: "pause",
+-        duration: 500
+-      };
++    if (!captionOpen || concept !== currentConcept) {
++      currentConcept = concept;
++      captionOpen = true;
++      legacySteps.push({ op: "caption", text: conceptLabel(concept) });
++    }
+ 
+-    case "clear":
+-      return {
+-        op: "pause",
+-        duration: 300
+-      };
++    // Attach each cue to the sentence it is timed for. Cues past the last
++    // sentence run after the final line rather than disappearing.
++    const cueBuckets = new Map();
++    for (const cue of timeline) {
++      if (!cue) continue;
++      const at = Math.max(0, Math.floor(Number(cue.at) || 0));
++      const index = say.length ? Math.min(at, say.length - 1) : 0;
++      if (!cueBuckets.has(index)) cueBuckets.set(index, []);
++      cueBuckets.get(index).push(cue);
++    }
+ 
+-    default:
+-      return null;
+-  }
+-}
++    if (!say.length && cueBuckets.size) {
++      legacySteps.push({ op: "say", text: conceptLabel(concept), concept: concept || undefined });
++      for (const cue of cueBuckets.get(0) || []) {
++        const a = convertCueToLegacyAction(cue, concept);
++        if (a) legacySteps.push(a);
++      }
++      continue;
++    }
+ 
+-function mapDrawTypeToFigure(type) {
+-  const typeMap = {
+-    "number_line": "number_line",
+-    "coordinate": "graph_axes",
+-    "geometry": "geometry",
+-    "physics_diagram": "physics",
+-    "house": "house",
+-    "dot": "dot",
+-    "arrow": "arrow",
+-    "brace": "brace",
+-    "label": "label",
+-    "axis": "axis",
+-    "grid": "grid",
+-    "formula": "formula",
+-    "instruction": "instruction"
+-  };
+-  return typeMap[type] || "draw";
+-}
++    for (let i = 0; i < say.length; i++) {
++      const sentence = say[i];
++      if (sentence && String(sentence).trim()) {
++        const sayOp = { op: "say", text: String(sentence) };
++        if (concept) sayOp.concept = concept;
++        legacySteps.push(sayOp);
++      }
++      for (const cue of cueBuckets.get(i) || []) {
++        const a = convertCueToLegacyAction(cue, concept);
++        if (a) legacySteps.push(a);
++      }
++    }
+ 
+-function extractLabels(params) {
+-  const labels = {};
+-  for (const [key, value] of Object.entries(params)) {
+-    if (key !== "type" && value !== undefined && value !== null) {
+-      labels[key] = value;
++    for (const m of math) {
++      if (m && m.speak && String(m.speak).trim())
++        legacySteps.push({ op: "say", text: String(m.speak), concept: concept || undefined });
+     }
+   }
+-  return labels;
++
++  return { title: motionLesson.title, steps: legacySteps };
+ }
+ 
+-// Feature flag: LESSON_PLAYER = "legacy" | "motion"
+-const LESSON_PLAYER = (typeof LESSON_PLAYER_FLAG !== "undefined" ? LESSON_PLAYER_FLAG : "legacy");
++// ---- Legacy -> Motion ----
+ 
+-// Main adapter function used by lesson.js
+-function adaptLessonData(lessonData) {
+-  if (!lessonData) return lessonData;
++const FIGURE_TO_DRAW = {
++  number_line: "number_line",
++  graph_axes: "coordinate",
++  coordinate: "coordinate",
++  geometry: "geometry",
++  triangle: "geometry",
++  physics: "physics_diagram",
++  house: "house",
++  dot: "dot",
++  arrow: "arrow",
++  brace: "brace",
++  label: "label",
++  axis: "axis",
++  grid: "grid",
++  formula: "formula",
++  instruction: "instruction",
++  concept_map: "concept_map",
++  template: "concept_map",
++};
+ 
+-  // Check if already legacy format (has steps with op property)
+-  if (lessonData.steps && lessonData.steps.length > 0 && lessonData.steps[0].op) {
+-    return lessonData; // Already legacy format
++function adaptLegacyToMotion(legacyLesson) {
++  if (!isLegacyLesson(legacyLesson)) return legacyLesson;
++  const steps = [];
++  let uid = 0;
++  const nextId = (prefix) => `${prefix}-${++uid}`;
++  let current = null;
++  let currentConcept = null;
++
++  function openStep(concept, sheet) {
++    current = {
++      concept: concept || null,
++      say: [],
++      math: [],
++      timeline: [],
++    };
++    if (sheet) current.sheet = sheet;
++    steps.push(current);
++  }
++
++  function addCue(action, params, id, at) {
++    if (!current) openStep(currentConcept, null);
++    const cue = { at: at ?? Math.max(0, current.say.length - 1), id: id || nextId(action), action, params: params || {} };
++    current.timeline.push(cue);
++    return cue;
+   }
+ 
+-  // Check if new motion format (has say, math, timeline)
+-  if (lessonData.steps && lessonData.steps.length > 0 && 
+-      (lessonData.steps[0].say || lessonData.steps[0].math || lessonData.steps[0].timeline)) {
+-    
+-    if (LESSON_PLAYER === "motion") {
+-      // For motion player, we'd need a different adapter
+-      // For now, always convert to legacy for compatibility
+-      console.warn("Motion format detected but LESSON_PLAYER=legacy, converting to legacy format");
++  for (const op of legacyLesson.steps || []) {
++    if (!op) continue;
++    if (op.op === "caption") {
++      currentConcept = op.concept || null;
++      current = null;
++      openStep(currentConcept, op.text || conceptLabel(currentConcept));
++      continue;
+     }
+-    return adaptMotionToLegacy(lessonData);
++    if (!op.op && op.narration != null) {
++      currentConcept = op.concept || null;
++      openStep(currentConcept, op.title || null);
++      current.say.push(String(op.narration));
++      for (const a of op.actions || []) cueFromLegacyAction(a);
++      continue;
++    }
++    if (op.op === "say") {
++      if (op.concept && op.concept !== currentConcept) {
++        currentConcept = op.concept;
++      }
++      if (!current || current.say.length >= 1 || current.timeline.length) {
++        // Each spoken sentence in the legacy script becomes its own motion step,
++        // so a cue attached to it is timed against exactly that line.
++        openStep(op.concept || currentConcept, null);
++      }
++      current.say.push(String(op.text || ""));
++      continue;
++    }
++    if (op.op === "pause") continue;
++    if (op.op === "actions") {
++      for (const a of op.actions || []) cueFromLegacyAction(a);
++      continue;
++    }
++    cueFromLegacyAction(op);
+   }
+ 
+-  return lessonData; // Unknown format, return as-is
++  function cueFromLegacyAction(a) {
++    if (!a || typeof a !== "object") return;
++    const k = a.op || a.type;
++    if (k === "write" || k === "label") {
++      const text = a.text ?? a.label ?? "";
++      if (text) addCue("write", { text: String(text), layout: "board" }, a.id || nextId("write"));
++    } else if (k === "figure" || k === "template" || k === "scene") {
++      const name = a.name || a.template || "";
++      const type = FIGURE_TO_DRAW[name];
++      if (type && type !== "concept_map") {
++        const labels = { ...(a.labels || {}) };
++        delete labels.type;
++        addCue("draw", { type, ...labels }, a.id || nextId(type));
++      }
++    } else if (k === "highlight" || k === "ring" || k === "tick" || k === "underline") {
++      if (a.target) addCue("pulse", { target: a.target }, nextId("pulse"));
++    } else if (k === "arrow" && a.from != null && a.to != null) {
++      addCue("arrow", { from: a.from, to: a.to, label: a.label }, a.id || nextId("arrow"));
++    } else if (k === "draw" || k === "template") {
++      const type = DRAW_TO_FIGURE[a.type || a.name];
++      if (type) addCue("draw", { type, ...(a.params || {}) }, a.id || nextId(type));
++    }
++  }
++
++  // Drop empty structural steps (e.g. a caption with no content of its own).
++  const cleaned = steps.filter((s) => s.say.length || s.timeline.length || s.math.length);
++  return { title: legacyLesson.title, steps: cleaned };
++}
++
++// ---- Feature flag ----
++
++const LESSON_PLAYER =
++  typeof LESSON_PLAYER_FLAG !== "undefined" && LESSON_PLAYER_FLAG === "motion"
++    ? "motion"
++    : "legacy";
++
++// Main adapter used by lesson.js. Returns the format the active player needs:
++// - legacy player: always legacy format
++// - motion player: always motion format
++function adaptLessonData(lessonData, player) {
++  if (!lessonData || !Array.isArray(lessonData.steps)) return lessonData;
++  const mode = player || LESSON_PLAYER;
++  if (mode === "motion") {
++    return isLegacyLesson(lessonData)
++      ? adaptLegacyToMotion(lessonData)
++      : lessonData;
++  }
++  return isMotionLesson(lessonData)
++    ? adaptMotionToLegacy(lessonData)
++    : lessonData;
+ }
+ 
+-// Export for module usage
+ if (typeof module !== "undefined" && module.exports) {
+-  module.exports = { adaptLessonData, adaptMotionToLegacy, LESSON_PLAYER };
++  module.exports = {
++    adaptLessonData,
++    adaptMotionToLegacy,
++    adaptLegacyToMotion,
++    isLegacyLesson,
++    isMotionLesson,
++    convertCueToLegacyAction,
++    conceptLabel,
++    LESSON_PLAYER,
++  };
+ }
+ 
+-// Also make available globally for browser
+ if (typeof window !== "undefined") {
+   window.adaptLessonData = adaptLessonData;
+   window.adaptMotionToLegacy = adaptMotionToLegacy;
++  window.adaptLegacyToMotion = adaptLegacyToMotion;
++  window.isMotionLesson = isMotionLesson;
++  window.isLegacyLesson = isLegacyLesson;
+   window.LESSON_PLAYER = LESSON_PLAYER;
+-}
+\ No newline at end of file
++}
+diff --git a/static/js/motion/engine.js b/static/js/motion/engine.js
+index ad7ce6b..886c60d 100644
+--- a/static/js/motion/engine.js
++++ b/static/js/motion/engine.js
+@@ -28,9 +28,15 @@ class MotionEngine {
+     this.timeline = [];
+     this.animations = new Map(); // id -> animation object
+     this.sceneElements = new Map(); // id -> {el, type, params}
++    this.animList = [];
+     this.currentTime = 0;
+-    this.paused = false;
++    this.paused = true;
+     this.duration = 0;
++    this.rate = 1;
++    this.clockStart = 0;
++    this._raf = 0;
++    this._writeOrder = 0;
++    this.timing = {};
+     this.onEnded = null;
+     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ 
+@@ -58,14 +64,18 @@ class MotionEngine {
+ 
+   // ---- Scene Builders ----
+ 
+-  buildScene(sceneType, timeline) {
+-    this.timeline = this.compileTimeline(timeline);
+-    this.duration = Math.max(...this.timeline.map(a => a.endTime), 0);
++  buildScene(sceneType, timeline, timing = null) {
++    this.timing = timing || {};
++    this.timeline = this.compileTimeline(timeline || []);
++    this.duration = this.timeline.reduce((max, a) => Math.max(max, a.endTime), 0);
+     this.scene = { type: sceneType, elements: new Map() };
+     this.sceneElements.clear();
+     this.animations.clear();
++    this.animList = [];
++    this._writeOrder = 0;
+     this.layer.innerHTML = "";
+     this.currentTime = 0;
++    this.paused = true;
+ 
+     if (sceneType === "number_line") {
+       this.renderNumberLine();
+@@ -76,26 +86,47 @@ class MotionEngine {
+     } else if (sceneType === "physics_diagram") {
+       this.renderPhysicsDiagram();
+     }
++    this.createAnimations();
++    this.updateAnimations(0);
+   }
+ 
+-  compileTimeline(timeline) {
+-    // Convert declarative cues into animation objects with absolute times
+-    // timeline: array of {at: sentenceIndex, id, action, params, duration?, sentenceEnd?}
++  compileTimeline(timeline, timing = this.timing || {}) {
++    // Declarative cues → absolute times. A cue may carry explicit
++    // sentenceStart/sentenceEnd (seconds), or fall back to the per-sentence
++    // timing table passed to buildScene({sentences: [{start, end}]}), or to
++    // a 3-second sentence grid. Explicit 0 is a valid start time.
++    const sentences = Array.isArray(timing.sentences) ? timing.sentences : null;
++    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+     const compiled = [];
+-    for (const cue of timeline) {
+-      const sentenceIdx = cue.at;
+-      const sentenceStart = cue.sentenceStart || sentenceIdx * 3; // approximate
+-      const sentenceEnd = cue.sentenceEnd || (sentenceIdx + 1) * 3;
+-      const maxDur = Math.min((sentenceEnd - sentenceStart) * 0.8, cue.duration || 2);
++
++    (timeline || []).forEach((cue, order) => {
++      if (!cue) return;
++      const sentenceIdx = Math.max(0, Math.floor(Number(cue.at) || 0));
++      const span = sentences ? sentences[sentenceIdx] : null;
++      const start =
++        num(cue.sentenceStart) ??
++        (span ? num(span.start) : null) ??
++        sentenceIdx * 3;
++      const end =
++        num(cue.sentenceEnd) ??
++        (span ? num(span.end) : null) ??
++        start + 3;
++      const wanted = num(cue.duration) ?? 1.5;
++      const available = Math.max(0.4, end - start);
++      const maxDur = clamp(Math.min(available * 0.9, wanted), 0.3, 6);
+ 
+       compiled.push({
+         ...cue,
++        _order: order,
+         sentenceIdx,
+-        startTime: sentenceStart,
+-        endTime: sentenceStart + maxDur,
+-        maxDur: clamp(maxDur, 0.3, 4),
++        startTime: start,
++        endTime: start + maxDur,
++        maxDur,
+       });
+-    }
++    });
++
++    // Stable order: by start time, then as authored. Deterministic for seek().
++    compiled.sort((a, b) => a.startTime - b.startTime || a._order - b._order);
+     return compiled;
+   }
+ 
+@@ -125,13 +156,15 @@ class MotionEngine {
+   drawText(x, y, text, color = CREAM, size = 18, id, anchor = "middle", weight = "400", extraAttrs = {}) {
+     const t = this.createElement("text", { x, y, "text-anchor": anchor, "font-size": size, "font-family": "'DM Sans',system-ui,sans-serif", "font-weight": weight, fill: color, id, ...extraAttrs });
+     t.textContent = text;
++    // Inline style so page-level SVG CSS cannot override the requested anchor.
++    t.style.textAnchor = anchor;
+     this.sceneElements.set(id, { el: t, type: "text", x, y, text });
+     return t;
+   }
+ 
+   drawCircle(cx, cy, r, color = CREAM, id, extraAttrs = {}) {
+     const circle = this.createElement("circle", { cx, cy, r, fill: color, id, ...extraAttrs });
+-    this.sceneElements.set(id, { el: circle, type: "circle", cx, cy, r });
++    this.sceneElements.set(id, { el: circle, type: "circle", cx, cy, r, baseX: cx, baseY: cy });
+     return circle;
+   }
+ 
+@@ -201,15 +234,35 @@ class MotionEngine {
+ 
+   createAnimations() {
+     this.animations.clear();
++    this.animList = [];
+     for (const cue of this.timeline) {
+       const anim = this.createAnimation(cue);
+-      if (anim) this.animations.set(cue.id, anim);
++      if (!anim) continue;
++      // Several cues may act on the same element over a lesson; keep every one
++      // of them instead of overwriting by id.
++      this.animList.push(anim);
++      if (anim.id) {
++        const list = this.animations.get(anim.id) || [];
++        list.push(anim);
++        this.animations.set(anim.id, list);
++      }
+     }
+   }
+ 
++  // Element a cue acts on. "target" (params or cue) wins, then params.id, then
++  // the cue id itself. Draw/write cues create their element under the cue id.
++  targetFor(cue) {
++    const p = cue.params || {};
++    for (const candidate of [p.target, p.id, cue.target, cue.id]) {
++      if (candidate && this.sceneElements.has(candidate)) return candidate;
++    }
++    return p.target || p.id || cue.target || cue.id;
++  }
++
+   createAnimation(cue) {
+-    const { id, action, params, startTime, endTime, maxDur } = cue;
+-    const existing = this.sceneElements.get(id);
++    const { id, action, params = {}, startTime, maxDur } = cue;
++    const targetId = this.targetFor(cue);
++    const existing = targetId ? this.sceneElements.get(targetId) : null;
+ 
+     switch (action) {
+       case "draw":
+@@ -217,19 +270,19 @@ class MotionEngine {
+       case "write":
+         return this.animWrite(id, existing, params, startTime, maxDur);
+       case "move":
+-        return this.animMove(id, existing, params, startTime, maxDur);
++        return this.animMove(targetId, existing, params, startTime, maxDur);
+       case "swap":
+-        return this.animSwap(id, existing, params, startTime, maxDur);
++        return this.animSwap(targetId, existing, params, startTime, maxDur);
+       case "brace":
+         return this.animBrace(id, existing, params, startTime, maxDur);
+       case "arrow":
+         return this.animArrow(id, existing, params, startTime, maxDur);
+       case "pulse":
+-        return this.animPulse(id, existing, params, startTime, maxDur);
++        return this.animPulse(targetId, existing, params, startTime, maxDur);
+       case "focus":
+-        return this.animFocus(id, existing, params, startTime, maxDur);
++        return this.animFocus(targetId, existing, params, startTime, maxDur);
+       case "fade":
+-        return this.animFade(id, existing, params, startTime, maxDur);
++        return this.animFade(targetId, existing, params, startTime, maxDur);
+       case "clear":
+         return this.animClear(id, existing, params, startTime, maxDur);
+       case "handle":
+@@ -240,37 +293,44 @@ class MotionEngine {
+ 
+   // ---- Animation Implementations ----
+ 
++  point(params, xKey = "atX", yKey = "atY", fallbackX = BOARD_W / 2, fallbackY = BOARD_H / 2) {
++    const at = Array.isArray(params.at) ? params.at : null;
++    const x = at ? Number(at[0]) : Number(params[xKey]);
++    const y = at ? Number(at[1]) : Number(params[yKey]);
++    return [Number.isFinite(x) ? x : fallbackX, Number.isFinite(y) ? y : fallbackY];
++  }
++
+   animDraw(id, existing, params, startTime, maxDur) {
+     const { type, ...p } = params;
+     let el = existing?.el;
+-
+     if (!el) {
+       el = this.createDrawElement(type, p, id);
+       if (!el) return null;
+     }
+-    el.style.opacity = "0";
+-    el.style.transition = `opacity ${maxDur}s ease-out`;
+-
+     return { id, el, action: "draw", startTime, endTime: startTime + maxDur,
+-      run: (t) => { if (t >= startTime) el.style.opacity = clamp((t - startTime) / maxDur, 0, 1); } };
++      run: (t) => {
++        const progress = clamp((t - startTime) / maxDur, 0, 1);
++        el.style.opacity = progress;
++      } };
+   }
+ 
+   createDrawElement(type, p, id) {
++    const [x, y] = this.point(p);
+     switch (type) {
+       case "dot":
+-        return this.drawCircle(p.atX, p.atY, p.radius || 9, p.color || CORAL, id);
++        return this.drawCircle(x, y, p.radius || 9, p.color || CORAL, id);
+       case "arrow":
+         return this.drawArrow(p.fromX, p.fromY, p.toX, p.toY, p.color || CORAL, 3, id);
+       case "brace":
+         return this.drawBrace(p.fromX, p.fromY, p.toX, p.toY, p.color || CREAM_DIM, 2, id);
+       case "label":
+-        return this.drawText(p.atX, p.atY, p.text, p.color || CREAM, p.size || 18, id);
++        return this.drawText(x, y, p.text || "", p.color || CREAM, p.size || 18, id, p.anchor || "middle");
+       case "house":
+-        return this.drawHouse(p.atX, p.atY, id);
++        return this.drawHouse(x, y, id);
+       case "instruction":
+-        return this.drawText(p.at[0], p.at[1], p.text, CORAL, p.size || 22, id, "middle", "600");
++        return this.drawText(x, y, p.text || "", CORAL, p.size || 22, id, p.anchor || "middle", "600");
+       case "formula":
+-        return this.drawText(p.at[0], p.at[1], p.latex, CREAM, p.size || 20, id, "middle", "400");
++        return this.drawText(x, y, p.latex || p.text || "", CREAM, p.size || 20, id, p.anchor || "middle", "400");
+       case "axis":
+         return this.drawAxis(p);
+       case "grid":
+@@ -317,44 +377,54 @@ class MotionEngine {
+   animWrite(id, existing, params, startTime, maxDur) {
+     let el = existing?.el;
+     if (!el) {
+-      el = this.drawText(params.atX, params.atY, "", params.color || CREAM, params.size || 22, id);
++      const hasPosition =
++        Array.isArray(params.at) ||
++        Number.isFinite(params.atX) ||
++        Number.isFinite(params.atY);
++      const [x, y] = this.point(params, "atX", "atY", 84, 168 + 58 * this._writeOrder);
++      if (!hasPosition) this._writeOrder += 1;
++      const anchor = params.anchor || (Array.isArray(params.at) ? "middle" : "start");
++      el = this.drawText(x, y, "", params.color || CREAM, params.size || 28, id, anchor, params.weight || "400");
+     }
+-    const text = params.text || "";
+-    el.textContent = "";
++    const text = String(params.text || "");
+ 
+     return { id, el, action: "write", startTime, endTime: startTime + maxDur, text,
+       run: (t) => {
+-        if (t < startTime) return;
++        // Pure function of time so pause, seek and replay are deterministic.
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        const chars = Math.round(text.length * p);
+-        el.textContent = text.slice(0, chars);
++        el.textContent = text.slice(0, Math.round(text.length * p));
++        el.style.opacity = p > 0 ? 1 : 0;
+       }};
+   }
+ 
+   animMove(id, existing, params, startTime, maxDur) {
+     if (!existing) return null;
+     const el = existing.el;
+-    const { type, from, to, ease: easeType = "ease", arcHeight = 0 } = params;
++    const { from, to, ease: easeType = "ease", arcHeight = 0 } = params;
+ 
+-    return { id, el, action: "move", startTime, endTime: startTime + maxDur, type, from, to, arcHeight,
++    return { id, el, action: "move", startTime, endTime: startTime + maxDur, type: params.type, from, to, arcHeight,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        const eased = easeType === "arc" ? Math.sin(p * Math.PI) : ease(p);
++        const eased = easeType === "arc" ? p : ease(p);
+         const val = from + (to - from) * eased;
++        const lift = arcHeight * Math.sin(p * Math.PI);
+ 
+         if (existing.type === "circle" || existing.type === "dot") {
+           const nl = this.sceneElements.get("number-line");
++          const baseY = existing.baseY ?? existing.cy ?? (nl ? nl.y : 0);
+           if (nl) {
+-            const cx = nl.cx + val * nl.unit;
+-            const cy = nl.y + (params.arcHeight || 0) * Math.sin(p * Math.PI);
+-            el.setAttribute("cx", cx);
+-            el.setAttribute("cy", cy);
++            el.setAttribute("cx", nl.cx + val * nl.unit);
++            el.setAttribute("cy", baseY - lift);
++          } else if (existing.baseX != null) {
++            el.setAttribute("cx", existing.baseX + val);
++            el.setAttribute("cy", baseY - lift);
+           }
+         } else if (existing.type === "text" && params.attr === "x") {
+           el.setAttribute("x", val);
+         } else if (existing.type === "text" && params.attr === "y") {
+           el.setAttribute("y", val);
++        } else if (params.attr === "x" || params.attr === "y") {
++          el.setAttribute(params.attr, val);
+         }
+       }};
+   }
+@@ -362,32 +432,26 @@ class MotionEngine {
+   animSwap(id, existing, params, startTime, maxDur) {
+     if (!existing) return null;
+     const el = existing.el;
+-    const { fromText, toText } = params;
++    const { fromText = "", toText = "" } = params;
+ 
+     return { id, el, action: "swap", startTime, endTime: startTime + maxDur, fromText, toText,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        if (p < 0.5) {
+-          el.style.opacity = 1 - p * 2;
+-        } else {
+-          el.style.opacity = (p - 0.5) * 2;
+-          if (p > 0.5 && el.textContent === fromText) {
+-            el.textContent = toText;
+-          }
+-        }
++        el.style.opacity = p < 0.5 ? 1 - p * 2 : (p - 0.5) * 2;
++        el.textContent = p < 0.5 ? fromText : toText;
+       }};
+   }
+ 
+   animBrace(id, existing, params, startTime, maxDur) {
+     if (!existing) return null;
+     const el = existing.el;
++    const length = existing.length ?? 0;
+ 
+     return { id, el, action: "brace", startTime, endTime: startTime + maxDur,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        el.style.strokeDashoffset = el.length * (1 - p);
++        el.style.strokeDashoffset = length * (1 - p);
++        el.style.opacity = p > 0 ? 1 : 0;
+       }};
+   }
+ 
+@@ -396,15 +460,19 @@ class MotionEngine {
+     const g = existing.el;
+     const line = g.querySelector("line");
+     const head = g.querySelector("path");
++    if (line && existing.length == null) {
++      existing.length = Math.hypot(
++        (existing.toX ?? 0) - (existing.fromX ?? 0),
++        (existing.toY ?? 0) - (existing.fromY ?? 0),
++      );
++    }
+ 
+     return { id, el: g, action: "arrow", startTime, endTime: startTime + maxDur,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        if (line) {
+-          const len = Math.hypot(line.x2.baseVal.value - line.x1.baseVal.value, line.y2.baseVal.value - line.y1.baseVal.value);
+-          line.style.strokeDasharray = len;
+-          line.style.strokeDashoffset = len * (1 - p);
++        if (line && existing.length) {
++          line.style.strokeDasharray = existing.length;
++          line.style.strokeDashoffset = existing.length * (1 - p);
+         }
+         if (head) head.style.opacity = p > 0.7 ? (p - 0.7) / 0.3 : 0;
+       }};
+@@ -416,24 +484,33 @@ class MotionEngine {
+ 
+     return { id, el, action: "pulse", startTime, endTime: startTime + maxDur,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        const intensity = Math.sin(p * Math.PI) * 0.5 + 0.5;
+-        el.style.filter = `drop-shadow(0 0 ${12 * intensity}px ${CORAL})`;
++        const active = t >= startTime && t <= startTime + maxDur;
++        el.style.filter = active
++          ? `drop-shadow(0 0 ${12 * (0.5 + 0.5 * Math.sin(p * Math.PI))}px ${CORAL})`
++          : "";
+       }};
+   }
+ 
+   animFocus(id, existing, params, startTime, maxDur) {
+-    return { id, action: "focus", startTime, endTime: startTime + maxDur,
++    const el = existing?.el;
++    if (!el) return null;
++    return { id, el, action: "focus", startTime, endTime: startTime + maxDur,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        for (const [eid, anim] of this.animations) {
+-          if (eid === id) {
+-            anim.el.style.filter = `drop-shadow(0 0 ${8 * p}px ${CORAL})`;
+-            anim.el.style.opacity = 1;
+-          } else {
+-            anim.el.style.opacity = 0.3 + 0.7 * (1 - p);
++        const active = t >= startTime;
++        el.style.filter = active && p < 1
++          ? `drop-shadow(0 0 ${8 * p}px ${CORAL})`
++          : active ? `drop-shadow(0 0 8px ${CORAL})` : "";
++        for (const [eid, rec] of this.sceneElements) {
++          if (eid === id || !rec.el) continue;
++          if (active && t <= startTime + maxDur) {
++            const keep = 1 - 0.6 * p;
++            rec.el.style.opacity = String(keep);
++            rec._dimmed = true;
++          } else if (rec._dimmed) {
++            rec.el.style.opacity = "";
++            rec._dimmed = false;
+           }
+         }
+       }};
+@@ -445,23 +522,28 @@ class MotionEngine {
+ 
+     return { id, el, action: "fade", startTime, endTime: startTime + maxDur,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+         el.style.opacity = 1 - p;
+-        if (p >= 1) el.style.display = "none";
++        el.style.display = p >= 1 ? "none" : "";
+       }};
+   }
+ 
+   animClear(id, existing, params, startTime, maxDur) {
+     const { keep = [] } = params;
+-    return { action: "clear", startTime, endTime: startTime + maxDur, keep,
++    return { id, action: "clear", startTime, endTime: startTime + maxDur, keep,
+       run: (t) => {
+-        if (t < startTime) return;
+         const p = clamp((t - startTime) / maxDur, 0, 1);
+-        for (const [eid, anim] of this.animations) {
+-          if (!keep.includes(eid) && eid !== id) {
+-            anim.el.style.opacity = 1 - p;
+-            if (p >= 1) anim.el.style.display = "none";
++        const active = t >= startTime;
++        for (const [eid, rec] of this.sceneElements) {
++          if (!rec.el || keep.includes(eid) || eid === id) continue;
++          if (active) {
++            rec.el.style.opacity = 1 - p;
++            rec.el.style.display = p >= 1 ? "none" : "";
++            rec._cleared = true;
++          } else if (rec._cleared) {
++            rec.el.style.opacity = "";
++            rec.el.style.display = "";
++            rec._cleared = false;
+           }
+         }
+       }};
+@@ -521,59 +603,84 @@ class MotionEngine {
+   }
+ 
+   // ---- Playback Control ----
++  //
++  // A lesson can advance two ways:
++  //   1. play(audioElement): time comes from the single audio element's clock.
++  //   2. play(): no audio element; an internal performance.now() clock runs.
++  //      Lesson narration plays sentence by sentence, so the lesson player
++  //      drives the clock explicitly with seek() instead.
++  // Both paths call updateAnimations(t), where every animation is a pure
++  // function of t. Seeking anywhere, forwards or backwards, rebuilds the
++  // exact same board.
+ 
+   play(audioElement) {
+-    this.audio = audioElement;
+-    this.createAnimations();
+-    this.bindAudioEvents();
++    this.stopClock();
++    this.audio = audioElement || null;
++    if (this.audio) {
++      this.audio.addEventListener("pause", () => { this.paused = true; });
++      this.audio.addEventListener("play", () => { this.paused = false; });
++      this.audio.addEventListener("ended", () => { this.paused = true; this.onEnded?.(); });
++      this.audio.playbackRate = this.rate || 1;
++      this.audio.play().catch(() => {}); // Autoplay may need a user gesture
++    }
+     this.paused = false;
+-    audioElement.play().catch(() => {}); // Autoplay may need user gesture
++    if (!this.audio) this.rebaseClock();
++    this.tick();
+   }
+ 
+-  bindAudioEvents() {
+-    if (!this.audio) return;
+-    const tick = () => {
+-      if (this.paused || !this.audio) return;
+-      this.currentTime = this.audio.currentTime;
+-      this.updateAnimations(this.currentTime);
+-      requestAnimationFrame(tick);
+-    };
+-    requestAnimationFrame(tick);
+-    this.audio.addEventListener("pause", () => { this.paused = true; });
+-    this.audio.addEventListener("play", () => { this.paused = false; });
+-    this.audio.addEventListener("ended", () => { this.onEnded?.(); });
++  rebaseClock() {
++    this.clockStart = performance.now() - (this.currentTime * 1000) / (this.rate || 1);
+   }
+ 
+-  updateAnimations(currentTime) {
+-    for (const [id, anim] of this.animations) {
+-      if (currentTime >= anim.startTime && currentTime <= anim.endTime) {
+-        anim.run(currentTime);
+-      } else if (currentTime > anim.endTime && anim.action !== "fade" && anim.action !== "clear") {
+-        anim.run(anim.endTime); // Ensure final state
+-      }
++  stopClock() {
++    if (this._raf) cancelAnimationFrame(this._raf);
++    this._raf = 0;
++  }
++
++  tick() {
++    if (this.paused) return;
++    const t = this.audio
++      ? this.audio.currentTime
++      : ((performance.now() - this.clockStart) / 1000) * (this.rate || 1);
++    this.currentTime = clamp(t, 0, this.duration);
++    this.updateAnimations(this.currentTime);
++    if (!this.audio && t >= this.duration) {
++      this.paused = true;
++      this.onEnded?.();
++      return;
+     }
++    this._raf = requestAnimationFrame(() => this.tick());
++  }
++
++  updateAnimations(currentTime) {
++    for (const anim of this.animList) anim.run(currentTime);
+   }
+ 
+   pause() {
+     this.paused = true;
++    this.stopClock();
+     this.audio?.pause();
+   }
+ 
+   resume() {
+     this.paused = false;
+-    this.audio?.play();
++    if (this.audio) this.audio.play().catch(() => {});
++    else this.rebaseClock();
++    this.tick();
+   }
+ 
+   seek(time) {
+-    if (this.audio) {
+-      this.audio.currentTime = time;
+-      this.currentTime = time;
+-      this.updateAnimations(time);
+-    }
++    const next = clamp(Number(time) || 0, 0, this.duration);
++    this.currentTime = next;
++    if (this.audio) this.audio.currentTime = next;
++    else this.rebaseClock();
++    this.updateAnimations(next);
+   }
+ 
+   setRate(rate) {
+-    if (this.audio) this.audio.playbackRate = rate;
++    this.rate = clamp(Number(rate) || 1, 0.25, 4);
++    if (this.audio) this.audio.playbackRate = this.rate;
++    else this.rebaseClock();
+   }
+ 
+   getDuration() {
+@@ -585,5 +692,5 @@ class MotionEngine {
+   }
+ }
+ 
+-// Export
+-window.MotionEngine = MotionEngine;
+\ No newline at end of file
++export { MotionEngine };
++if (typeof window !== "undefined") window.MotionEngine = MotionEngine;
+\ No newline at end of file
+diff --git a/static/js/motion/stage.js b/static/js/motion/stage.js
+new file mode 100644
+index 0000000..4434414
+--- /dev/null
++++ b/static/js/motion/stage.js
+@@ -0,0 +1,251 @@
++// MotionStage — plays a real lesson beat (board lines + narration) through the
++// MotionEngine. Opt-in per page via ?player=motion (LESSON_PLAYER === "motion").
++//
++// The lesson player drives progress from the narration (the same 0..1 value it
++// uses to reveal ink), so the scene is a pure function of narration time:
++// pausing, replaying a line or jumping always shows the same board.
++// At the end of a beat the scene holds (p = 1) while the lesson waits for the
++// student's answer at a checkpoint.
++window.MotionStage = (() => {
++  const NS = "http://www.w3.org/2000/svg";
++  const W = 1000;
++  const H = 620;
++  const CREAM = "#F6F3EE";
++  const CORAL = "#FF796C";
++  const MUTED = "rgba(246,243,238,0.62)";
++  const MAX_CHARS = 46;
++  const SIZE = 30;
++  const WRAPPED_SIZE = 26;
++
++  let engine = null;
++  let engineModule = null;
++  let current = null; // { total, token }
++  let progress = 0;
++  let token = 0;
++  let host = null;
++  let warned = false;
++
++  function enabled() {
++    return typeof LESSON_PLAYER !== "undefined" && LESSON_PLAYER === "motion";
++  }
++
++  function usable(b) {
++    if (!enabled() || !b || b.scene || b.figure?.scene) return false;
++    if (b.motion === false) return false;
++    return Boolean(
++      (Array.isArray(b.chunks) && b.chunks.length) ||
++        b.text ||
++        (Array.isArray(b.lines) && b.lines.length),
++    );
++  }
++
++  function splitSentences(text) {
++    const clean = String(text || "").trim();
++    if (!clean) return [];
++    if (typeof sentenceParts === "function") {
++      try {
++        const parts = sentenceParts(clean);
++        if (Array.isArray(parts) && parts.length) return parts;
++      } catch {}
++    }
++    return clean.split(/(?<=[.!?])\s+/).filter(Boolean);
++  }
++
++  function wrap(text, width = MAX_CHARS) {
++    const words = String(text || "").replace(/\s+/g, " ").trim().split(" ");
++    const rows = [];
++    let row = "";
++    for (const word of words) {
++      if (!row) row = word;
++      else if ((row + " " + word).length <= width) row += " " + word;
++      else {
++        rows.push(row);
++        row = word;
++      }
++    }
++    if (row) rows.push(row);
++    return rows.length ? rows : [""];
++  }
++
++  // Turn a lesson beat into a MotionEngine timeline.
++  // One cue group per sentence, timed from the same word estimate the lesson
++  // player uses when audio is not available yet.
++  function planBeat(b) {
++    const sentences = Array.isArray(b.chunks) && b.chunks.length
++      ? b.chunks.map((s) => String(s || "").trim()).filter(Boolean)
++      : splitSentences(b.text);
++    if (!sentences.length) sentences.push(String(b.title || ""));
++
++    const timing = [];
++    let cursor = 0;
++    for (const sentence of sentences) {
++      const words = sentence.split(/\s+/).filter(Boolean).length;
++      const seconds = Math.max(1.4, words * 0.335 + 0.35);
++      timing.push({ start: cursor, end: cursor + seconds });
++      cursor += seconds;
++    }
++    const total = cursor;
++
++    const cues = [];
++    const lines = Array.isArray(b.lines) ? b.lines : [];
++    let hasContent = false;
++
++    // Optional persistent scene (number line) behind the board notes.
++    let sceneType = "none";
++    if (b.figure?.name === "number_line") {
++      sceneType = "number_line";
++      hasContent = true;
++      const labels = b.figure.labels || {};
++      cues.push({
++        at: 0,
++        id: "number-line",
++        action: "draw",
++        params: { type: "number_line", range: labels.range || [-6, 6] },
++        duration: 1.4,
++      });
++    }
++
++    let y = 172;
++    lines.forEach((line, index) => {
++      const text = typeof line === "string" ? line : line?.text;
++      if (!text || !String(text).trim()) return;
++      const clean = String(text).replace(/\s+/g, " ").trim();
++      // Long board lines break into two or three written rows.
++      const rows = wrap(clean, MAX_CHARS);
++      const at = Math.min(index, sentences.length - 1);
++      const firstId = `mline-${index}-0`;
++      rows.forEach((row, r) => {
++        if (y > H - 46) return;
++        const size = rows.length > 1 ? WRAPPED_SIZE : SIZE;
++        cues.push({
++          at,
++          id: `mline-${index}-${r}`,
++          action: "write",
++          params: {
++            text: row,
++            atX: 84,
++            atY: y,
++            anchor: "start",
++            size,
++            color: line?.emphasis ? CORAL : CREAM,
++            weight: line?.emphasis ? "500" : "400",
++          },
++          duration: 0.9 + Math.min(0.9, row.length * 0.018),
++        });
++        hasContent = true;
++        y += Math.round(size * 1.5);
++      });
++      if (line?.emphasis && rows.length) {
++        // Emphasised lines glow once they have finished being written.
++        const sentenceIdx = Math.min(at, sentences.length - 1);
++        cues.push({
++          at: Math.min(sentenceIdx + 1, sentences.length - 1),
++          id: `mpulse-${index}`,
++          action: "pulse",
++          params: { target: firstId },
++          duration: 1.3,
++        });
++      }
++      y += 18;
++    });
++
++    if (!hasContent) return null;
++    return { sceneType, cues, timing, total, sentences };
++  }
++
++  function ensureSvg() {
++    host = host || document.getElementById("illustration");
++    if (!host) return null;
++    host.dispose = null;
++    host.className = "motion-host";
++    host.replaceChildren();
++    const svg = document.createElementNS(NS, "svg");
++    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
++    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
++    svg.setAttribute("class", "motion-stage");
++    svg.setAttribute("role", "img");
++    svg.setAttribute("aria-label", current?.label || "Lesson animation");
++    host.append(svg);
++    return svg;
++  }
++
++  function loadEngine() {
++    if (engineModule) return engineModule;
++    engineModule = import("/static/js/motion/engine.js")
++      .then((mod) => mod.MotionEngine)
++      .catch((err) => {
++        engineModule = null;
++        throw err;
++      });
++    return engineModule;
++  }
++
++  function showBeat(b) {
++    if (!enabled()) return false;
++    const plan = planBeat(b);
++    if (!plan) return false;
++    if (host?.dispose) host.dispose(); // finish the previous beat before clearing
++    const svg = ensureSvg();
++    if (!svg) return false;
++    const myToken = ++token;
++    current = { total: plan.total, token: myToken, label: b.title || "" };
++    progress = 0;
++    engine = null;
++    host.dispose = () => dispose();
++    loadEngine()
++      .then((Engine) => {
++        if (myToken !== token) return;
++        engine = new Engine(svg);
++        engine.buildScene(plan.sceneType, plan.cues, { sentences: plan.timing });
++        engine.seek(progress * plan.total);
++      })
++      .catch((err) => {
++        if (!warned) {
++          warned = true;
++          console.warn("Motion stage unavailable; showing static notes.", err);
++        }
++        if (myToken === token && host) host.replaceChildren();
++        if (typeof window.notify === "function")
++          window.notify("Animation could not start. The notes stay on screen.");
++      });
++    return true;
++  }
++
++  // progress: 0..1 across the current beat's narration.
++  function setProgress(p) {
++    progress = Math.max(0, Math.min(1, Number(p) || 0));
++    if (!engine || !current) return;
++    const t = Math.min(engine.getDuration(), progress * current.total);
++    engine.seek(t);
++  }
++
++  function dispose() {
++    token += 1;
++    current = null;
++    progress = 0;
++    engine = null;
++    if (host) {
++      host.replaceChildren();
++      host.dispose = null;
++      host.className = "";
++    }
++  }
++
++  function attach(hostEl) {
++    host = hostEl || document.getElementById("illustration");
++    return host;
++  }
++
++  return {
++    enabled,
++    usable,
++    attach,
++    showBeat,
++    planBeat,
++    setProgress,
++    dispose,
++    get progress() {
++      return progress;
++    },
++  };
++})();
+diff --git a/static/js/voice.js b/static/js/voice.js
+index 14c4221..0073747 100644
+--- a/static/js/voice.js
++++ b/static/js/voice.js
+@@ -41,14 +41,20 @@ window.Voice = (() => {
+   const active = (text) => current?.parts[current.index] === text;
+   let planned = [],
+     wakeRetry;
++  // The server speaks the current sentence plus at most five following lines in one
++  // clip, under 850 characters. Asking for more than that is refused (HTTP 400), which
++  // left every buffered line waiting for its own request. Same limit here.
++  const GROUP_MAX = 5,
++    GROUP_CHARS = 850;
++  const joined = (lines) =>
++    lines.map((l) => (/[.?!]$/.test(l) ? l : l + ".")).join(" ");
+   function groupFor(text) {
+     const at = planned.indexOf(text);
+     const group = [text];
+-    // allow any number of lines, no length limit
+     for (const next of planned.slice(at + 1)) {
+-      if (!next || clips.has(next) || group.includes(next)) {
+-        break;
+-      }
++      if (!next || clips.has(next) || group.includes(next)) break;
++      if (group.length - 1 >= GROUP_MAX) break;
++      if (joined([...group, next]).length > GROUP_CHARS) break;
+       group.push(next);
+     }
+     return group;
+@@ -62,7 +68,12 @@ async function request(text) {
+     if (!available()) throw Error("Narration is unavailable.");
+     if (clips.has(text)) return clips.get(text);
+     const group = groupFor(text);
+-    const payload = group.length > 1 ? { text, upcoming: group.slice(1) } : { text };
++    const where = {
++      subject: typeof SUBJECT !== "undefined" ? SUBJECT : "",
++      topic: typeof TOPIC !== "undefined" ? TOPIC : "",
++    };
++    const payload =
++      group.length > 1 ? { ...where, text, upcoming: group.slice(1) } : { ...where, text };
+     const response = await fetch("/api/tts", {
+         method: "POST",
+         headers: csrfHeaders({ "Content-Type": "application/json" }),
+diff --git a/static/motion-demo.html b/static/motion-demo.html
+index a6a5632..9b84a1f 100644
+--- a/static/motion-demo.html
++++ b/static/motion-demo.html
+@@ -37,7 +37,7 @@ button.secondary{background:rgba(246,243,238,.08)}input[type=range]{width:240px;
+ </div>
+ <div id="status">Ready</div>
+ <script type="module">
+-import { MotionEngine } from '../motion/engine.js';
++import { MotionEngine } from './js/motion/engine.js';
+ 
+ const svg = document.getElementById('svg');
+ const engine = new MotionEngine(svg);
+@@ -70,25 +70,25 @@ const timeline = [
+ 
+   // Sentence 6: "Multiply by two, and every distance from home doubles."
+   { at: 6, id: "times-2", action: "write", params: { type: "instruction", at: [500, 176], text: "× 2", size: 42 }, duration: 1, sentenceStart: 15.5, sentenceEnd: 18 },
+-  { at: 6, id: "dot-3-move", action: "move", params: { from: 3, to: 6, ease: "ease", arcHeight: 0 }, duration: 2, sentenceStart: 15.5, sentenceEnd: 18 },
++  { at: 6, id: "dot-3-move", action: "move", params: { target: "dot-3", from: 3, to: 6, ease: "ease", arcHeight: 0 }, duration: 2, sentenceStart: 15.5, sentenceEnd: 18 },
+ 
+   // Sentence 7: "Multiply by negative one, and you keep the distance, but flip to the other side of home."
+-  { at: 7, id: "times-2-fade", action: "fade", params: {}, duration: 0.5, sentenceStart: 18, sentenceEnd: 21 },
++  { at: 7, id: "times-2-fade", action: "fade", params: { target: "times-2" }, duration: 0.5, sentenceStart: 18, sentenceEnd: 21 },
+   { at: 7, id: "times-neg1", action: "write", params: { type: "instruction", at: [500, 176], text: "× (-1)", size: 42 }, duration: 0.5, sentenceStart: 18, sentenceEnd: 21 },
+-  { at: 7, id: "dot-flip1", action: "move", params: { from: 6, to: 3, ease: "ease" }, duration: 1, sentenceStart: 18, sentenceEnd: 21 },
+-  { at: 7, id: "dot-flip2", action: "move", params: { from: 3, to: -3, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 18, sentenceEnd: 21 },
++  { at: 7, id: "dot-flip1", action: "move", params: { target: "dot-3", from: 6, to: 3, ease: "ease" }, duration: 1, sentenceStart: 18, sentenceEnd: 21 },
++  { at: 7, id: "dot-flip2", action: "move", params: { target: "dot-3", from: 3, to: -3, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 18, sentenceEnd: 21 },
+   { at: 7, id: "brace-left", action: "brace", params: { fromX: 500+75*(-3), fromY: 330, toX: 500, toY: 330, color: "rgba(246,243,238,0.65)", width: 2 }, duration: 1.5, sentenceStart: 18, sentenceEnd: 21 },
+   { at: 7, id: "brace-right", action: "brace", params: { fromX: 500, fromY: 330, toX: 500+75*3, toY: 330, color: "rgba(246,243,238,0.65)", width: 2 }, duration: 1.5, sentenceStart: 18, sentenceEnd: 21 },
+ 
+   // Sentence 8: "Watch it work on any point. Five becomes negative five, and negative two becomes two."
+   { at: 8, id: "dot-5", action: "draw", params: { type: "dot", atX: 500+75*5, atY: 330, color: "#F6F3EE", radius: 8 }, duration: 0.5, sentenceStart: 21, sentenceEnd: 24 },
+   { at: 8, id: "dot--2", action: "draw", params: { type: "dot", atX: 500+75*(-2), atY: 330, color: "#F6F3EE", radius: 8 }, duration: 0.5, sentenceStart: 21, sentenceEnd: 24 },
+-  { at: 8, id: "dot-5-move", action: "move", params: { from: 5, to: -5, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 21, sentenceEnd: 24 },
+-  { at: 8, id: "dot--2-move", action: "move", params: { from: -2, to: 2, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 21, sentenceEnd: 24 },
++  { at: 8, id: "dot-5-move", action: "move", params: { target: "dot-5", from: 5, to: -5, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 21, sentenceEnd: 24 },
++  { at: 8, id: "dot--2-move", action: "move", params: { target: "dot--2", from: -2, to: 2, ease: "arc", arcHeight: 46 }, duration: 2, sentenceStart: 21, sentenceEnd: 24 },
+ 
+   // Sentence 9: "That is all a negative sign does. It turns you around, through home."
+-  { at: 9, id: "brace-pulse", action: "pulse", params: {}, duration: 1.5, sentenceStart: 24, sentenceEnd: 27 },
+-  { at: 9, id: "house-glow", action: "focus", params: { id: "house" }, duration: 1.5, sentenceStart: 24, sentenceEnd: 27 },
++  { at: 9, id: "brace-pulse", action: "pulse", params: { target: "brace-right" }, duration: 1.5, sentenceStart: 24, sentenceEnd: 27 },
++  { at: 9, id: "house-glow", action: "focus", params: { target: "house" }, duration: 1.5, sentenceStart: 24, sentenceEnd: 27 },
+ ];
+ 
+ // Build scene and render timeline UI
+@@ -100,9 +100,7 @@ const playBtn = document.getElementById('playBtn');
+ const pauseBtn = document.getElementById('pauseBtn');
+ const rateInput = document.getElementById('rate');
+ const status = document.getElementById('status');
+-const timelineEl = document.getElementById('timeline');
+ 
+-let audio = null;
+ let isPlaying = false;
+ 
+ function renderTimeline() {
+@@ -118,6 +116,7 @@ function renderTimeline() {
+     "Watch it work on any point. Five becomes negative five, and negative two becomes two.",
+     "That is all a negative sign does. It turns you around, through home."
+   ];
++  const timelineEl = document.getElementById('timeline');
+   timelineEl.innerHTML = '';
+   sentences.forEach((s, i) => {
+     const div = document.createElement('div');
+@@ -139,41 +138,18 @@ function updateTimeline(currentTime) {
+   });
+ }
+ 
+-async function initAudio() {
+-  if (audio) return audio;
+-  audio = new Audio();
+-  // Create a simple synthetic audio for demo (silence with proper duration)
+-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+-  const duration = engine.getDuration();
+-  const buffer = ctx.createBuffer(1, ctx.sampleRate * duration, ctx.sampleRate);
+-  const data = buffer.getChannelData(0);
+-  // Add tiny beeps at sentence boundaries for demo
+-  for (let i = 0; i < 10; i++) {
+-    const start = Math.floor(i * duration / 10 * ctx.sampleRate);
+-    for (let j = 0; j < 100; j++) {
+-      if (start + j < data.length) data[start + j] = 0.1 * Math.sin(2 * Math.PI * 440 * j / ctx.sampleRate);
+-    }
+-  }
+-  const source = ctx.createBufferSource();
+-  source.buffer = buffer;
+-  source.connect(ctx.destination);
+-  // Create a MediaStreamDestination to use as audio source
+-  const dest = ctx.createMediaStreamDestination();
+-  source.connect(dest);
+-  audio = new Audio();
+-  audio.srcObject = dest.stream;
+-  audio.playbackRate = 1;
+-  // Start source when play is called
+-  audio._source = source;
+-  audio._ctx = ctx;
+-  return audio;
+-}
+-
+-async function play() {
+-  if (!audio) await initAudio();
+-  audio._source.start(0);
+-  audio.play();
+-  engine.play(audio);
++// The demo has no narration clip. The engine runs on its own clock, so the
++// animation is driven directly by the MotionEngine instead of a MediaStream.
++function play() {
++  if (engine.getCurrentTime() >= engine.getDuration() - 0.05) engine.seek(0);
++  engine.onEnded = () => {
++    isPlaying = false;
++    playBtn.disabled = false;
++    pauseBtn.disabled = true;
++    updateTimeline(engine.getDuration());
++    status.textContent = "Finished";
++  };
++  engine.play();
+   isPlaying = true;
+   playBtn.disabled = true;
+   pauseBtn.disabled = false;
+@@ -182,7 +158,6 @@ async function play() {
+ }
+ 
+ function pause() {
+-  if (audio) audio.pause();
+   engine.pause();
+   isPlaying = false;
+   playBtn.disabled = false;
+@@ -191,26 +166,16 @@ function pause() {
+ }
+ 
+ function tick() {
+-  if (!isPlaying) return;
++  if (!isPlaying || engine.paused) return;
+   const t = engine.getCurrentTime();
+   updateTimeline(t);
+   status.textContent = `Playing: ${t.toFixed(1)}s / ${engine.getDuration().toFixed(1)}s`;
+-  if (t >= engine.getDuration() - 0.1) {
+-    isPlaying = false;
+-    playBtn.disabled = false;
+-    pauseBtn.disabled = true;
+-    status.textContent = "Finished";
+-    return;
+-  }
+   requestAnimationFrame(tick);
+ }
+ 
+ function seek(pct) {
+   const time = engine.getDuration() * pct;
+   engine.seek(time);
+-  if (audio) {
+-    audio.currentTime = time;
+-  }
+   updateTimeline(time);
+   status.textContent = `Seeked to ${time.toFixed(1)}s (${Math.round(pct*100)}%)`;
+ }
+@@ -232,10 +197,6 @@ document.addEventListener('keydown', (e) => {
+   if (e.code === 'ArrowLeft') seek(Math.max(0, engine.getCurrentTime()/engine.getDuration() - 0.1));
+ });
+ 
+-// Resume audio context on user interaction
+-document.addEventListener('pointerdown', () => {
+-  if (audio?._ctx?.state === 'suspended') audio._ctx.resume();
+-}, { once: true });
+ 
+ status.textContent = "Ready - Click Play to start";
+ </script>
+diff --git a/static/motion-refraction-demo.html b/static/motion-refraction-demo.html
+index 8e85cd6..5e5491d 100644
+--- a/static/motion-refraction-demo.html
++++ b/static/motion-refraction-demo.html
+@@ -37,7 +37,7 @@ button.secondary{background:rgba(246,243,238,.08)}input[type=range]{width:200px;
+ </div>
+ <div id="status">Drag the coral handle on the incident ray arc to change θ₁</div>
+ <script type="module">
+-import { MotionEngine } from '../motion/engine.js';
++import { MotionEngine } from './js/motion/engine.js';
+ import { RefractionScene } from '../motion/refraction.js';
+ 
+ const svg = document.getElementById('svg');
+diff --git a/templates/lesson.html b/templates/lesson.html
+index d22e81c..0cadbef 100644
+--- a/templates/lesson.html
++++ b/templates/lesson.html
+@@ -76,8 +76,9 @@
+ <script src="/static/vendor/katex.min.js"></script>
+ <script src="/static/vendor/mhchem.min.js"></script>
+ {% if subject == 'mathematics' %}<script src="/static/vendor/three.min.js"></script>{% endif %}
+-<script src="/static/js/motion/adapter.js?v=motion1"></script>
++<script src="/static/js/motion/adapter.js?v=motion2"></script>
++<script src="/static/js/motion/stage.js?v=motion2"></script>
+ {% for file in ['diagrams','whiteboard','voice','scenes','labs','experiments','course','question-intent','conversation','lesson'] %}
+-<script src="/static/js/{{ file }}.js?v=voice13"></script>
++<script src="/static/js/{{ file }}.js?v=voice14"></script>
+ {% endfor %}
+ {% endblock %}
+diff --git a/tools/migrate.py b/tools/migrate.py
+index c18e63f..1c3b0fe 100644
+--- a/tools/migrate.py
++++ b/tools/migrate.py
+@@ -1,87 +1,36 @@
+ #!/usr/bin/env python3
+ """
+-Database migration script for Conceptly.
++Database migration for Conceptly.
+ Run once at deploy time or manually: python -m tools.migrate
+ 
+-Idempotent: safe to run multiple times.
++Idempotent: safe to run multiple times. The same upgrade also runs automatically from
++profile.init_db() at every app start, so a deploy without a manual step still works.
+ """
+ 
+-import os
+ import sys
+-import sqlite3
+ from pathlib import Path
+ 
+-# Add project root to path
+ sys.path.insert(0, str(Path(__file__).parent.parent))
+ 
+-from profile import _conn, PG, _NUM, _tables
+-
+-
+-def migrate_gen_jobs(c):
+-    """Add segments, current_segment, lesson_json columns to gen_jobs."""
+-    for col, ddl in (("segments", "TEXT"), ("current_segment", "INTEGER"), ("lesson_json", "TEXT")):
+-        if col not in c.columns("gen_jobs"):
+-            print(f"Adding column {col} to gen_jobs...")
+-            c.execute(f"ALTER TABLE gen_jobs ADD COLUMN {col} {ddl}")
+-        else:
+-            print(f"Column {col} already exists in gen_jobs")
+-
+-
+-def migrate_narration_queue(c):
+-    """Create narration_queue table if it doesn't exist."""
+-    if "narration_queue" not in _tables(c):
+-        print("Creating narration_queue table...")
+-        if PG:
+-            c.script("""
+-                CREATE TABLE narration_queue (
+-                    id SERIAL PRIMARY KEY,
+-                    cache_key TEXT UNIQUE NOT NULL,
+-                    text TEXT NOT NULL,
+-                    voice TEXT NOT NULL,
+-                    pitch TEXT NOT NULL,
+-                    rate TEXT NOT NULL,
+-                    script_version TEXT NOT NULL,
+-                    status TEXT NOT NULL DEFAULT 'pending',
+-                    audio_blob_url TEXT,
+-                    boundaries TEXT,
+-                    error TEXT,
+-                    attempts INTEGER NOT NULL DEFAULT 0,
+-                    created_at DOUBLE PRECISION NOT NULL,
+-                    updated_at DOUBLE PRECISION NOT NULL
+-                );
+-                CREATE INDEX IF NOT EXISTS idx_narration_queue_status ON narration_queue (status, updated_at);
+-            """)
+-        else:
+-            c.script("""
+-                CREATE TABLE narration_queue (
+-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+-                    cache_key TEXT UNIQUE NOT NULL,
+-                    text TEXT NOT NULL,
+-                    voice TEXT NOT NULL,
+-                    pitch TEXT NOT NULL,
+-                    rate TEXT NOT NULL,
+-                    script_version TEXT NOT NULL,
+-                    status TEXT NOT NULL DEFAULT 'pending',
+-                    audio_blob_url TEXT,
+-                    boundaries TEXT,
+-                    error TEXT,
+-                    attempts INTEGER NOT NULL DEFAULT 0,
+-                    created_at REAL NOT NULL,
+-                    updated_at REAL NOT NULL
+-                );
+-                CREATE INDEX IF NOT EXISTS idx_narration_queue_status ON narration_queue (status, updated_at);
+-            """)
+-    else:
+-        print("narration_queue table already exists")
++import profile
+ 
+ 
+ def main():
+     print("Running Conceptly database migrations...")
+-    with _conn() as c:
+-        migrate_gen_jobs(c)
+-        migrate_narration_queue(c)
++    profile.init_db()
++    missing = [col for col, _ in profile.GENERATION_COLUMNS]
++    with profile._conn() as c:
++        columns = c.columns("gen_jobs")
++        tables = c.tables()
++    absent = [col for col in missing if col not in columns]
++    if absent:
++        raise SystemExit(f"gen_jobs is still missing: {', '.join(absent)}")
++    if "narration_queue" not in tables:
++        raise SystemExit("narration_queue was not created")
++    print("gen_jobs columns: " + ", ".join(sorted(columns)))
++    print("narration_queue: ready")
+     print("Migrations complete!")
+ 
+ 
+ if __name__ == "__main__":
+-    main()
+\ No newline at end of file
++    main()
+diff --git a/tools/test_job_runner.py b/tools/test_job_runner.py
+new file mode 100644
+index 0000000..618cf81
+--- /dev/null
++++ b/tools/test_job_runner.py
+@@ -0,0 +1,207 @@
++#!/usr/bin/env python3
++"""Lesson job runner and schema migration checks on a disposable SQLite database.
++
++No model, voice or blob provider is called: lesson generation and narration storage are
++replaced with fixtures, so the queue bookkeeping is what is being tested.
++Run: python tools/test_job_runner.py
++"""
++import json
++import os
++import sqlite3
++import sys
++import tempfile
++import time
++from pathlib import Path
++from unittest.mock import patch
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import profile  # noqa: E402
++
++
++def _stub_analysis_deps():
++    """app imports classifier, which imports pandas and scikit-learn for the upload
++    classifier only. None of that runs here, so when those packages are not installed
++    the test uses empty module stubs instead of downloading them."""
++    import types
++    for name in ("pandas", "sklearn", "sklearn.feature_extraction", "sklearn.feature_extraction.text",
++                 "sklearn.linear_model"):
++        try:
++            __import__(name)
++        except ImportError:
++            mod = types.ModuleType(name)
++            mod.__path__ = []
++            def _any(attr):
++                if attr.startswith("__"):
++                    raise AttributeError(attr)
++                return object
++            mod.__getattr__ = _any
++            sys.modules[name] = mod
++
++
++def old_schema(path):
++    """gen_jobs as it was before segments / lesson_json, with one queued job."""
++    conn = sqlite3.connect(path)
++    conn.executescript("""
++        CREATE TABLE gen_jobs (
++            key TEXT PRIMARY KEY, status TEXT NOT NULL, error TEXT, updated_at REAL NOT NULL
++        );
++        CREATE TABLE students (
++            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, grade TEXT NOT NULL,
++            struggles TEXT NOT NULL DEFAULT '[]', confidence TEXT, style TEXT,
++            curriculum TEXT NOT NULL DEFAULT 'kcse', email TEXT, password_hash TEXT,
++            birth_date TEXT, avatar TEXT, failed INTEGER NOT NULL DEFAULT 0,
++            locked_until REAL NOT NULL DEFAULT 0, created_at REAL NOT NULL
++        );
++    """)
++    conn.execute(
++        "INSERT INTO gen_jobs VALUES ('1|physics:waves_i|rev1|v1', 'pending', NULL, ?)",
++        (time.time(),))
++    conn.commit()
++    conn.close()
++
++
++def main():
++    with tempfile.TemporaryDirectory() as tmp:
++        db = Path(tmp) / "old.db"
++        old_schema(db)
++        profile.DB_PATH = db
++
++        # An old table is upgraded in place on start; the queued row survives.
++        profile.init_db()
++        with profile._conn() as c:
++            columns = c.columns("gen_jobs")
++            tables = c.tables()
++            row = c.execute("SELECT status FROM gen_jobs WHERE key = ?",
++                            ("1|physics:waves_i|rev1|v1",)).fetchone()
++        assert {"segments", "current_segment", "lesson_json"} <= columns, columns
++        assert "narration_queue" in tables
++        assert row["status"] == "pending"
++        profile.init_db()  # idempotent
++        print("PASS init_db upgrades an old gen_jobs table in place (and can rerun)")
++
++        _stub_analysis_deps()
++        import app as web
++
++        profile.set_current(1)
++        # Lesson fingerprints read the question bank through pandas; this test only
++        # exercises the queue, so the revision parts are fixed strings for its duration.
++        key_patch = patch.object(web.tutor, "lesson_reference_fingerprint", return_value="rev")
++        bank_patch = patch.object(web.classifier, "topic_fingerprint", return_value="bank")
++        key_patch.start()
++        bank_patch.start()
++        key = web._gkey("physics", "waves_i", 1)
++        assert web._gkey_parts(key) == (1, "physics", "waves_i"), web._gkey_parts(key)
++        assert web._gkey_parts("garbage") is None
++        print("PASS job key parsed:", key)
++
++        # A queued job is built by the runner and the finished lesson is stored.
++        profile.queue_generation(key)
++        assert key in profile.pending_generation_keys(10)
++        calls = []
++
++        def fake_generate(subject, topic, sid=None):
++            calls.append((subject, topic, sid))
++            return {"title": "Waves", "steps": [{"op": "say", "text": "A wave carries energy."}]}
++
++        with patch.object(web, "generate_lesson", side_effect=fake_generate), \
++                patch.object(web, "_drain_narration", return_value={}):
++            result = web.process_generation_jobs()
++        # Both the row that predated the upgrade and the one queued now are built.
++        assert calls == [("physics", "waves_i", 1), ("physics", "waves_i", 1)], calls
++        assert len(result["processed"]) == 2 and all(
++            item["status"] == "ready" for item in result["processed"]), result
++        status, error, _, _, lesson_json = profile.generation_state(key)
++        assert status == "ready" and error is None
++        assert json.loads(lesson_json)["title"] == "Waves"
++        print("PASS pending lesson job generated, saved and marked ready")
++
++        # A failing generator records the error instead of leaving the job running.
++        key2 = "1|physics:forces|rev1|v1"
++        profile.queue_generation(key2)
++        with patch.object(web, "generate_lesson", side_effect=RuntimeError("model offline")), \
++                patch.object(web, "_drain_narration", return_value={}):
++            web.process_generation_jobs()
++        status, error, *_ = profile.generation_state(key2)
++        assert status == "error" and error, (status, error)
++        print("PASS failed lesson job is marked error")
++
++        # An unreadable key is closed instead of retried forever.
++        profile.queue_generation("not-a-key")
++        with patch.object(web, "generate_lesson") as never:
++            web.process_generation_jobs()
++        never.assert_not_called()
++        assert profile.generation_state("not-a-key")[0] == "error"
++        print("PASS unreadable job key is closed")
++
++        # Claiming is exclusive; a stale running claim can be recovered.
++        profile.queue_generation(key)
++        assert profile.claim_generation(key) is True
++        assert profile.claim_generation(key) is False
++        with profile._conn() as c:
++            c.execute("UPDATE gen_jobs SET updated_at = ? WHERE key = ?",
++                      (time.time() - profile.GEN_STALE_AFTER - 5, key))
++        assert profile.claim_generation(key) is True
++        profile.finish_generation(key, error="reset")
++        print("PASS claim is exclusive and stale claims recover")
++
++        # Narration queue: a stored clip is found by its key and is not queued again.
++        text = "A wave carries energy."
++        nkey = profile.queue_narration(text, "voice", "+0Hz", "1.0", "v1")
++        job = profile.claim_narration(max_jobs=1)[0]
++        profile.finish_narration(job[0], audio_blob_url="https://blob.invalid/a.mp3",
++                                 boundaries=[100])
++        profile.queue_narration(text, "voice", "+0Hz", "1.0", "v1")
++        assert profile.get_narration(nkey) == ("https://blob.invalid/a.mp3", [100])
++        print("PASS ready narration clip is not re-queued and is found by cache key")
++
++        # Failed clips retry a bounded number of times.
++        fkey = profile.queue_narration("Second line.", "voice", "+0Hz", "1.0", "v1")
++        for _ in range(6):
++            job = profile.claim_narration(max_jobs=1)
++            if not job:
++                break
++            profile.finish_narration(job[0][0], error="provider down")
++            profile.requeue_failed_narration(max_attempts=5)
++        with profile._conn() as c:
++            row = c.execute("SELECT status, attempts FROM narration_queue WHERE cache_key = ?",
++                            (fkey,)).fetchone()
++        assert row["status"] == "error" and row["attempts"] == 5, dict(row)
++        print("PASS failed narration retries stop at the attempt limit")
++
++        # Grouping helper matches what /api/tts and the player send.
++        lines = [f"Sentence {i}." for i in range(9)]
++        with patch.dict(os.environ, {"BLOB_READ_WRITE_TOKEN": "test"}):
++            queued = web._queue_narration_groups(lines, "physics", "waves_i", limit=9)
++        group_text = web._narration_text(lines[:6])
++        assert queued >= 2 and len(group_text) <= web.NARRATION_GROUP_CHARS
++        assert len(lines[:6]) - 1 <= web.NARRATION_GROUP_MAX
++        assert web._narration_key(group_text, "physics", "waves_i") == \
++            profile.narration_cache_key(group_text, web._narration_voice(), "+0Hz",
++                                        llm_rate(), web._narration_script_version("physics", "waves_i"))
++        assert profile.get_narration(web._narration_key(group_text, "physics", "waves_i"))[0] is None
++        print(f"PASS narration groups queued ahead ({queued} groups)")
++
++        # Cron endpoint accepts the GET request Vercel Cron sends, with its bearer secret.
++        with patch.dict(os.environ, {"CRON_SECRET": "s3cret"}):
++            client = web.app.test_client()
++            assert client.get("/api/admin/process-jobs").status_code == 401
++            with patch.object(web, "process_generation_jobs", return_value={"processed": []}), \
++                    patch.object(web, "process_narration_jobs", return_value={"processed": []}):
++                ok = client.get("/api/admin/process-jobs",
++                                headers={"Authorization": "Bearer s3cret"})
++                assert ok.status_code == 200 and "narration" in ok.get_json(), ok.status_code
++                assert client.post("/api/admin/process-narration").status_code == 401
++        print("PASS cron endpoints: GET with bearer secret, 401 without")
++
++    print("\nALL JOB RUNNER TESTS PASSED")
++
++
++def llm_rate():
++    import llm
++    return llm.NARRATION_RATE
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/test_motion_adapter.js b/tools/test_motion_adapter.js
+new file mode 100644
+index 0000000..0348a85
+--- /dev/null
++++ b/tools/test_motion_adapter.js
+@@ -0,0 +1,185 @@
++#!/usr/bin/env node
++// Unit tests for the motion adapter and the beat planner in motion/stage.js.
++// Pure data transforms — no browser or DOM needed.
++//
++// Run: node tools/test_motion_adapter.js
++const assert = require("assert");
++const fs = require("fs");
++const path = require("path");
++
++const A = require(path.join(__dirname, "..", "static", "js", "motion", "adapter.js"));
++
++function motionLesson() {
++  return {
++    title: "Multiplying by negative one",
++    steps: [
++      {
++        concept: "negative_numbers",
++        say: ["Imagine zero is your home.", "Move forward and you are having."],
++        math: [{ latex: "3 \\times (-1) = -3", speak: "three times negative one equals negative three" }],
++        timeline: [
++          { at: 0, id: "nl", action: "draw", params: { type: "number_line", range: [-6, 6] } },
++          { at: 1, id: "dot-3", action: "draw", params: { type: "dot", atX: 725, atY: 330 } },
++          { at: 1, id: "step-1", action: "write", params: { text: "you have 3", atX: 725, atY: 296 } },
++          { at: 1, id: "flip", action: "move", params: { target: "dot-3", from: 3, to: -3 } },
++        ],
++      },
++    ],
++  };
++}
++
++function legacyLesson() {
++  return {
++    title: "Place value",
++    steps: [
++      { op: "caption", text: "Place value", concept: "place_value" },
++      { op: "say", text: "Each digit has a place.", concept: "place_value" },
++      { op: "write", text: "Each digit has a place.", id: "w1" },
++      { op: "say", text: "In 352, the 5 is worth fifty.", concept: "place_value" },
++      { op: "write", text: "5 tens = 50", id: "w2" },
++      { op: "figure", name: "number_line", variant: "intro", labels: { range: [-2, 2] }, id: "nl" },
++      { op: "caption", text: "Recap", concept: "place_value" },
++      { op: "say", text: "Now you try one.", concept: "place_value" },
++      { op: "write", text: "Now you try one.", id: "w3" },
++    ],
++  };
++}
++
++// 1. motion -> legacy
++{
++  const legacy = A.adaptMotionToLegacy(motionLesson());
++  assert(Array.isArray(legacy.steps), "steps array");
++  const first = legacy.steps[0];
++  assert.strictEqual(first.op, "caption");
++  assert.strictEqual(first.text, "Negative numbers");
++  const says = legacy.steps.filter((s) => s.op === "say").map((s) => s.text);
++  assert.deepStrictEqual(says, [
++    "Imagine zero is your home.",
++    "Move forward and you are having.",
++    "three times negative one equals negative three",
++  ]);
++  const fig = legacy.steps.find((s) => s.op === "figure" && s.name === "number_line");
++  assert(fig, "number_line figure present");
++  assert.deepStrictEqual(fig.labels.range, [-6, 6], "draw params become labels");
++  assert.strictEqual(fig.labels.type, undefined, "type is not duplicated into labels");
++  const writes = legacy.steps.filter((s) => s.op === "write");
++  assert.strictEqual(writes.length, 1);
++  assert.strictEqual(writes[0].text, "you have 3");
++  // Cues timed for sentence 1 come after the second say, not before it.
++  const order = legacy.steps.map((s) => s.op + ":" + (s.text || s.name || ""));
++  const secondSay = order.indexOf("say:Move forward and you are having.");
++  const firstSay = order.indexOf("say:Imagine zero is your home.");
++  assert(legacy.steps.indexOf(fig) > firstSay && legacy.steps.indexOf(fig) < secondSay, "sentence 0 cue sits between the two says");
++  assert(legacy.steps.indexOf(writes[0]) > secondSay, "sentence 1 cue follows the second say");
++  // Unsupported action (move) is dropped, not turned into a fake figure.
++  assert(!legacy.steps.some((s) => s.name === "motion_move"), "no fake motion_move figure");
++  console.log("PASS motion -> legacy conversion");
++}
++
++// 2. concept names never crash when CONCEPT_NAMES is absent
++{
++  const lesson = motionLesson();
++  lesson.steps[0].concept = "some_unknown_concept";
++  const legacy = A.adaptMotionToLegacy(lesson);
++  assert.strictEqual(legacy.steps[0].text, "Some unknown concept");
++  console.log("PASS unknown concept labels degrade safely");
++}
++
++// 3. legacy -> motion
++{
++  const motion = A.adaptLegacyToMotion(legacyLesson());
++  assert(A.isMotionLesson(motion), "result is motion format");
++  const allSays = motion.steps.flatMap((s) => s.say);
++  assert.deepStrictEqual(allSays, [
++    "Each digit has a place.",
++    "In 352, the 5 is worth fifty.",
++    "Now you try one.",
++  ]);
++  // Each write cue is timed against the sentence it follows.
++  const w1 = motion.steps.flatMap((s) => s.timeline).find((c) => c.id === "w1");
++  assert(w1 && w1.action === "write" && w1.params.text === "Each digit has a place.");
++  const stepW1 = motion.steps.find((s) => s.timeline.some((c) => c.id === "w1"));
++  assert.strictEqual(stepW1.say[0], "Each digit has a place.", "write follows its own sentence");
++  const nl = motion.steps.flatMap((s) => s.timeline).find((c) => c.action === "draw");
++  assert(nl && nl.params.type === "number_line");
++  assert.deepStrictEqual(nl.params.range, [-2, 2]);
++  // Captions are kept as sheet titles on the first step of each sheet.
++  assert(motion.steps.some((s) => s.sheet === "Recap"));
++  console.log("PASS legacy -> motion conversion");
++}
++
++// 4. round trip motion -> legacy -> motion keeps every sentence and board line
++{
++  const legacy = A.adaptMotionToLegacy(motionLesson());
++  const back = A.adaptLegacyToMotion(legacy);
++  const says = back.steps.flatMap((s) => s.say);
++  for (const line of [
++    "Imagine zero is your home.",
++    "Move forward and you are having.",
++    "three times negative one equals negative three",
++  ])
++    assert(says.includes(line), "kept sentence: " + line);
++  const writes = back.steps.flatMap((s) => s.timeline).filter((c) => c.action === "write");
++  assert.strictEqual(writes.length, 1);
++  assert.strictEqual(writes[0].params.text, "you have 3");
++  console.log("PASS round trip keeps narration and board lines");
++}
++
++// 5. adaptLessonData honours the requested player
++{
++  const legacy = legacyLesson();
++  const motion = motionLesson();
++  assert.strictEqual(A.adaptLessonData(legacy, "legacy"), legacy, "legacy player gets legacy untouched");
++  assert.strictEqual(A.adaptLessonData(motion, "legacy").steps[0].op, "caption", "motion converted for legacy player");
++  assert.strictEqual(A.adaptLessonData(motion, "motion"), motion, "motion player gets motion untouched");
++  assert(A.isMotionLesson(A.adaptLessonData(legacy, "motion")), "legacy converted for motion player");
++  console.log("PASS adaptLessonData selects the right direction");
++}
++
++// 6. malformed input is returned untouched
++{
++  assert.deepStrictEqual(A.adaptLessonData(null, "motion"), null);
++  assert.deepStrictEqual(A.adaptLessonData({ title: "x" }, "motion"), { title: "x" });
++  const empty = { title: "x", steps: [] };
++  assert.strictEqual(A.adaptMotionToLegacy(empty), empty);
++  assert.strictEqual(A.adaptLegacyToMotion(empty), empty);
++  console.log("PASS malformed lessons pass through");
++}
++
++// 7. stage.planBeat turns a lesson beat into engine cues and sentence timings
++{
++  const stagePath = path.join(__dirname, "..", "static", "js", "motion", "stage.js");
++  const src = fs.readFileSync(stagePath, "utf8");
++  const fakeWindow = {};
++  const MotionStage = new Function("window", "LESSON_PLAYER", src + "\nreturn window.MotionStage;")(fakeWindow, "motion");
++  assert(MotionStage.enabled(), "stage enabled for motion player");
++  const beat = {
++    title: "Place value",
++    text: "Each digit has a place. In 352 the 5 is worth fifty.",
++    chunks: ["Each digit has a place.", "In 352 the 5 is worth fifty."],
++    lines: [
++      { text: "Each digit has a place." },
++      { text: "5 tens = 50" },
++      { text: "This is a much longer board line that must wrap onto more than one written row to stay readable." },
++    ],
++    actions: [],
++  };
++  assert(MotionStage.usable(beat), "text beat usable");
++  assert(!MotionStage.usable({ ...beat, scene: { axis: "toggle" } }), "interactive scene stays legacy");
++  const plan = MotionStage.planBeat(beat);
++  assert(plan, "plan built");
++  assert(plan.total > 3, "timing covers both sentences");
++  assert.strictEqual(plan.timing.length, 2);
++  assert(plan.timing[0].start === 0 && plan.timing[1].start === plan.timing[0].end, "contiguous sentence timing");
++  const writes = plan.cues.filter((c) => c.action === "write");
++  assert(writes.length >= 4, "long line wrapped into extra rows (" + writes.length + " writes)");
++  assert(plan.cues.every((c) => c.at >= 0 && c.at < 2 && Number.isFinite(c.params.atY)), "cues placed in range");
++  const ys = writes.map((c) => c.params.atY);
++  for (let i = 1; i < ys.length; i++) assert(ys[i] > ys[i - 1], "rows move down the board");
++  assert(writes.every((c) => c.params.atX === 84 && c.params.anchor === "start"), "left aligned board text");
++  // Beats with no text and no lines decline so the legacy path can run.
++  assert.strictEqual(MotionStage.planBeat({ text: "", chunks: [""], lines: [] }), null);
++  console.log("PASS stage beat planner");
++}
++
++console.log("\nALL MOTION ADAPTER TESTS PASSED");
